@@ -70,7 +70,8 @@ Only the methods listed above are tested against the live exchange.
 GitHub Actions runs:
 
 - Offline unit tests on Node.js 22, 24 and 26.
-- Live public API integration tests on Node.js 22.
 - Packed-installation smoke tests on Node.js 22.
 
-Authenticated integration tests are excluded from CI.
+Live exchange integration tests are excluded from CI because Poloniex returns
+HTTP 403 responses to requests from GitHub-hosted runners. Run them locally
+from a network accepted by the exchange.

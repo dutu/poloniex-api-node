@@ -24,20 +24,6 @@ jobs:
       - name: Run unit tests
         run: npm test
 
-  public-api:
-    name: Public API integration
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - name: Use Node.js 22.x
-        uses: actions/setup-node@v7
-        with:
-          node-version: 22.x
-      - name: Install dependencies
-        run: npm ci
-      - name: Run live public API tests
-        run: npm run test:integration:public
-
   packed-install:
     name: Packed installation
     runs-on: ubuntu-latest
