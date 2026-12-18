@@ -51,14 +51,30 @@ const poloniex = new Poloniex()
 
 ## Constructor
 
-* `new Poloniex({ apiKey, apiSecret })`
+* `new Poloniex({ apiKey, apiSecret, recvWindow, restTimeout })`
 
-To access the private Poloniex API methods you must supply your API key id and key secret. If you are only accessing the public API endpoints, you can leave the parameter out.
+Supply `apiKey` and `apiSecret` to access private Poloniex API methods. Both are optional for public endpoints.
+
+`recvWindow` optionally sets the maximum age in milliseconds that Poloniex will
+accept for a signed REST request. The client sends it as a header on authenticated
+REST requests when supplied and omits the header otherwise. Poloniex validates
+the value.
+See [Poloniex REST authentication](https://api-docs.poloniex.com/spot/api/#authentication).
+
+`restTimeout` sets the Axios transport timeout in milliseconds for all public
+and authenticated REST requests. When omitted, Axios uses its configured default,
+normally `0` (no timeout). This option is independent of `recvWindow` and the
+WebSocket inactivity timeout. See [Axios request configuration](https://github.com/axios/axios#request-config).
 
 Examples:
 
 ```js
-const poloniex = new Poloniex({ apiKey: 'myKey', apiSecret: 'mySecret' })
+const poloniex = new Poloniex({
+  apiKey: 'myKey',
+  apiSecret: 'mySecret',
+  recvWindow: 1500,
+  restTimeout: 5000
+})
 ```
 
 ## REST API

@@ -238,7 +238,7 @@ describe('WebSocket scenarios', function () {
 
   it('authenticates on open before subscribing to balances', async function (t) {
     t.mock.method(Date, 'now', () => initialAuth.signTimestamp)
-    const polo = new Poloniex({ apiKey: 'test-key', apiSecret: 'test-secret' })
+    const polo = new Poloniex({ apiKey: 'test-key', apiSecret: 'test-secret', recvWindow: 1500 })
     const ws = polo.newAuthenticatedWebSocket(socketOptions)
     const socket = mockSocket(t, ws)
     socket.once('sent', () => {

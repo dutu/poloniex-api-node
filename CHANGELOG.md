@@ -28,6 +28,8 @@
 
 **Spot REST** — Added `getCurrenciesV2()` for per-network currency metadata, with an optional currency symbol for a single-currency lookup. See [Public API Methods](README.md#public-api-methods).
 
+**Spot REST** — Added optional [constructor settings](README.md#constructor) for the maximum age of signed requests (`recvWindow`) and the HTTP transport timeout for all REST requests (`restTimeout`).
+
 **Development** — The repository now uses npm with `package-lock.json` instead of Yarn PnP. Install dependencies with `npm ci` and run the JavaScript in `src/` directly; there is no build step.
 
 ## Earlier releases

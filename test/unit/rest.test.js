@@ -11,6 +11,7 @@ const symbol = 'BTC_USDT'
 const order = { symbol, side: 'SELL', type: 'LIMIT', price: '60000', quantity: '1' }
 const timestamp = 1700000000000
 const originalAdapter = axios.defaults.adapter
+const originalTimeout = axios.defaults.timeout
 let polo
 let adapter
 
@@ -23,6 +24,7 @@ beforeEach(function (t) {
 
 afterEach(function () {
   axios.defaults.adapter = originalAdapter
+  axios.defaults.timeout = originalTimeout
 })
 
 function request(method, path) {
@@ -45,15 +47,18 @@ function checkHeaders(headers, payload, expectedSignature) {
 
 describe('Public REST', function () {
   it('uses the symbol in the path and returns response data without authentication', async function () {
+    const client = new Poloniex({ apiKey: 'test-key', apiSecret: 'test-secret', recvWindow: 1500, restTimeout: 5000 })
     const prices = { symbol, price: '60000' }
     adapter.mock.mockImplementation(async () => ({ data: prices }))
-    assert.deepEqual(await polo.getPrices({ symbol, getApiCallRateInfo: false }), prices)
-    const { headers, params } = request('GET', '/markets/BTC_USDT/price')
+    assert.deepEqual(await client.getPrices({ symbol, getApiCallRateInfo: false }), prices)
+    const { headers, params, timeout } = request('GET', '/markets/BTC_USDT/price')
     assert.deepEqual(params, {})
+    assert.equal(timeout, 5000)
     assert.equal(headers.key, undefined)
     assert.equal(headers.signature, undefined)
     assert.equal(headers.signatureMethod, undefined)
     assert.equal(headers.signTimestamp, undefined)
+    assert.equal(headers.has('recvWindow'), false)
   })
 
   it('getCurrenciesV2() lists currencies without arguments or authentication', async function () {
@@ -94,6 +99,18 @@ describe('Public REST', function () {
     assert.ok(result instanceof Promise)
     assert.deepEqual(await result, { id: '42' })
     assert.deepEqual(request('GET', '/timestamp').params, {})
+  })
+
+  it('uses the configured Axios default when restTimeout is omitted', async function () {
+    axios.defaults.timeout = 2000
+    await polo.getTimestamp()
+    assert.equal(request('GET', '/timestamp').timeout, 2000)
+  })
+
+  it('passes an explicit zero restTimeout to Axios', async function () {
+    axios.defaults.timeout = 2000
+    await new Poloniex({ restTimeout: 0 }).getTimestamp()
+    assert.equal(request('GET', '/timestamp').timeout, 0)
   })
 })
 
@@ -142,9 +159,22 @@ describe('Authenticated REST', function () {
     await result
     const config = request('GET', '/accounts')
     assert.deepEqual(config.params, {})
+    assert.equal(config.headers.has('recvWindow'), false)
     checkHeaders(config.headers, `GET\n/accounts\nsignTimestamp=${timestamp}`,
       'NqgtoAyxgZkj1zAzk3pgiDptdELI1Y+NmXxkt4cekog=')
   })
+
+  for (const recvWindow of [1500, 0, -1]) {
+    it(`sends recvWindow ${recvWindow} only as a header`, async function () {
+      const polo = new Poloniex({ apiKey: 'test-key', apiSecret: 'test-secret', recvWindow })
+      await polo.getAccountsInfo()
+      const { headers, params, timeout } = request('GET', '/accounts')
+      assert.equal(headers.get('recvWindow'), String(recvWindow))
+      assert.deepEqual(params, {})
+      assert.equal(timeout, axios.defaults.timeout)
+      checkHeaders(headers, `GET\n/accounts\nsignTimestamp=${timestamp}`)
+    })
+  }
 
   it('keeps cancellation parameters out of the body for a single order', async function () {
     await polo.cancelOrder({ id: '42', symbol, getApiCallRateInfo: false })
@@ -249,15 +279,18 @@ describe('Authenticated REST', function () {
   }
 
   it('signs and sends only the orders array without changing the supplied options', async function () {
+    const client = new Poloniex({ apiKey: 'test-key', apiSecret: 'test-secret', recvWindow: 1500, restTimeout: 5000 })
     const orders = Object.freeze([
       Object.freeze({ ...order }),
       Object.freeze({ ...order, side: 'BUY', clientOrderId: 'buy-42' })
     ])
     const options = Object.freeze({ orders, getApiCallRateInfo: false })
-    await polo.createBatchOrders(options)
+    await client.createBatchOrders(options)
 
-    const { data, headers, params } = request('POST', '/orders/batch')
+    const { data, headers, params, timeout } = request('POST', '/orders/batch')
     assert.deepEqual(params, {})
+    assert.equal(timeout, 5000)
+    assert.equal(headers.get('recvWindow'), '1500')
     assert.equal(data, JSON.stringify(orders))
     assert.deepEqual(JSON.parse(data), orders)
     checkHeaders(headers, `POST\n/orders/batch\nrequestBody=${data}&signTimestamp=${timestamp}`)

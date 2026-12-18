@@ -13,6 +13,8 @@ const dbg_wsAuth = Debug('plx:ws:auth')
  * @class Poloniex
  * @param {String} [apiKey]
  * @param {String} [apiSecret]
+ * @param {Number} [recvWindow] - Maximum age in milliseconds for signed REST requests
+ * @param {Number} [restTimeout] - Axios timeout in milliseconds for REST requests
  * @returns this
  */
 export default class Poloniex {
@@ -25,10 +27,14 @@ export default class Poloniex {
 
   #apiKey
   #apiSecret
+  #recvWindow
+  #restTimeout
 
-  constructor({ apiKey = '', apiSecret = '' } = {}) {
+  constructor({ apiKey = '', apiSecret = '', recvWindow, restTimeout } = {}) {
     this.#apiKey = apiKey
     this.#apiSecret = apiSecret
+    this.#recvWindow = recvWindow
+    this.#restTimeout = restTimeout
   }
 
   /* Check the original options before omitting path parameters or signing. */
@@ -133,9 +139,12 @@ export default class Poloniex {
 
   async #sendRequest(method, path, params, data, headers, paramsSerializer) {
     const url = Poloniex.#baseUrl.rest + path
+    if (headers && this.#recvWindow !== undefined) headers.recvWindow = String(this.#recvWindow)
     try {
       const response = await axios({
-        method, url, headers, params, data, maxRedirects: 0, ...(paramsSerializer && { paramsSerializer })
+        method, url, headers, params, data, maxRedirects: 0,
+        ...(paramsSerializer && { paramsSerializer }),
+        ...(this.#restTimeout !== undefined && { timeout: this.#restTimeout })
       })
       return response.data
     } catch (err) {
