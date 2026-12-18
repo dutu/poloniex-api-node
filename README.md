@@ -90,6 +90,51 @@ const tradesHistory = poloniex.getTradesHistory({ limit: 1000, symbols: 'BTC_USD
   .catch((err) => console.log(err))
 ```
 
+### REST error handling
+
+Failed REST requests reject with a standard JavaScript `Error` with its usual
+`name` and `stack`. Unavailable properties are `undefined`.
+
+| Property | Type | Description |
+| --- | --- | --- |
+| `message` | string | HTTP status and safe exchange detail, or a safe transport error description |
+| `code` | number or string | Poloniex error code when supplied, otherwise the underlying request or network error code |
+| `status` | number | HTTP response status |
+| `statusText` | string | HTTP response status text when supplied |
+| `retryAfter` | string | Raw `Retry-After` header, which can contain seconds or an HTTP date |
+| `method` | string | HTTP request method |
+| `path` | string | API endpoint path, including any path parameter used in the endpoint |
+
+`code` keeps its original type. Use `status` to check the HTTP status separately.
+Failures without an HTTP response have no HTTP status or retry metadata.
+HTTP 401 and 403 errors omit the response body message. Error objects contain
+only the fields above and the standard JavaScript error fields.
+Errors raised locally, such as a missing required path parameter, have their
+usual validation message. Successful calls return the response data, including
+individual successes and failures within a batch. See the [official Poloniex error codes](https://api-docs.poloniex.com/spot/error-code).
+
+```js
+async function submitOrder(poloniex, order) {
+  try {
+    return await poloniex.createOrder(order)
+  } catch (error) {
+    if (error.code === 21709 || error.code === '21709') {
+      console.error('Insufficient balance')
+    } else if (error.status === 429) {
+      console.error('Rate limited', error.retryAfter ?? 'No Retry-After header')
+    } else if (error.status === undefined && error.code === 'ECONNRESET') {
+      console.error('Connection reset', error.method, error.path)
+    }
+    throw error
+  }
+}
+```
+
+Applications decide whether and when to retry and how to interpret `Retry-After`.
+After a timeout or connection failure, Poloniex may already have processed a
+state-changing request. Verify the outcome before resubmitting an order,
+cancellation, transfer, or withdrawal.
+
 ### Public API Methods
 
 #### Reference Data

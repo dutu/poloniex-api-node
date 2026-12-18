@@ -18,6 +18,8 @@
 
 **Fix** — Authenticated GET requests now transmit the same sorted, URI-encoded query string that is signed (axios previously encoded spaces as `+` and left `,` unescaped), and DELETE/POST/PUT requests without parameters no longer send an empty `{}` body. Signed payloads are unchanged.
 
+**REST errors** — Request failures now expose HTTP status, status text, the raw `Retry-After` header, and the request method and path on standard `Error` objects. Poloniex error codes take precedence over request and network codes and retain their original type. See [REST error handling](README.md#rest-error-handling).
+
 **Development** — The repository now uses npm with `package-lock.json` instead of Yarn PnP. Install dependencies with `npm ci` and run the JavaScript in `src/` directly; there is no build step.
 
 ## Earlier releases

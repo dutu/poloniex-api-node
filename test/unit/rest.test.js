@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { createHmac } from 'node:crypto'
 import { afterEach, beforeEach, describe, it } from 'node:test'
+import { inspect } from 'node:util'
 import axios from 'axios'
 import Poloniex from 'poloniex-api-node'
 
@@ -70,13 +71,6 @@ describe('Public REST', function () {
     assert.ok(result instanceof Promise)
     assert.deepEqual(await result, { id: '42' })
     assert.deepEqual(request('GET', '/timestamp').params, {})
-  })
-
-  it('preserves transport error messages and codes', async function () {
-    adapter.mock.mockImplementation(async () => {
-      throw Object.assign(new Error('Connection reset'), { code: 'ECONNRESET' })
-    })
-    await assert.rejects(polo.getTimestamp(), { message: 'Connection reset', code: 'ECONNRESET' })
   })
 })
 
@@ -176,19 +170,138 @@ describe('Authenticated REST', function () {
     })
   }
 
-  for (const [name, input, message] of [
-    ['withdrawCurrency', { currency: 'ETH' }, 'Missing amount'],
-    ['createOrder', order, 'Insufficient balance'],
-    ['createBatchOrders', { orders: [order] }, 'Parameter error'],
-    ['replaceOrder', { id: '00000' }, 'Unknown order']
+  it('returns a successful batch response with both accepted and rejected orders', async function () {
+    const data = [{ id: '42', code: 200 }, { code: 21709, message: 'Insufficient balance' }]
+    adapter.mock.mockImplementation(async () => ({ status: 200, data }))
+    assert.equal(await polo.createBatchOrders({ orders: [order, order] }), data)
+    request('POST', '/orders/batch')
+  })
+
+  it('returns HTTP 200 response data even when it contains a code and message', async function () {
+    const data = { code: 200, message: 'Success' }
+    adapter.mock.mockImplementation(async () => ({ status: 200, data }))
+    assert.equal(await polo.getAccountsInfo(), data)
+    request('GET', '/accounts')
+  })
+})
+
+describe('REST request errors', function () {
+  for (const [label, exchangeCode, transportCode, code] of [
+    ['numeric', 21709, 'ERR_BAD_REQUEST', 21709],
+    ['zero', 0, 'ERR_BAD_REQUEST', 0],
+    ['string', '21709', 'ERR_BAD_REQUEST', '21709'],
+    ['null', null, 'ERR_BAD_REQUEST', 'ERR_BAD_REQUEST'],
+    ['malformed', { privateAccount: 'private-value' }, 'ERR_BAD_REQUEST', 'ERR_BAD_REQUEST'],
+    ['absent', undefined, undefined, undefined]
   ]) {
-    it(`${name}() reports the exchange status, message and code`, async function () {
+    it(`reports HTTP 400 when the Poloniex code is ${label}`, async function () {
       adapter.mock.mockImplementation(async () => {
-        throw new axios.AxiosError('Request failed', 'ERR_BAD_REQUEST', null, null, {
-          status: 400, statusText: 'Bad Request', data: { message, code: 123 }
+        throw new axios.AxiosError('Request failed', transportCode, undefined, undefined, {
+          status: 400, statusText: 'Bad Request', data: { message: 'Insufficient balance', code: exchangeCode }
         })
       })
-      await assert.rejects(polo[name](input), { name: 'Error', message: '400 Bad Request: ' + message, code: 123 })
+      await assert.rejects(polo.createOrder(order), {
+        name: 'Error', message: '400 Bad Request: Insufficient balance', code,
+        status: 400, statusText: 'Bad Request', method: 'POST', path: '/orders'
+      })
+      request('POST', '/orders')
+    })
+  }
+
+  for (const [label, retryAfter] of [
+    ['seconds', '00120'],
+    ['an HTTP date', 'Wed, 21 Oct 2015 07:28:00 GMT'],
+    ['no Retry-After', undefined]
+  ]) {
+    it(`reports HTTP 429 with ${label} without retrying`, async function () {
+      adapter.mock.mockImplementation(async () => {
+        const headers = retryAfter === undefined ? {} : { 'rEtRy-AfTeR': retryAfter }
+        throw new axios.AxiosError('Request failed', 'ERR_BAD_REQUEST', undefined, undefined, {
+          status: 429, statusText: 'Too Many Requests', headers
+        })
+      })
+      await assert.rejects(polo.getTimestamp(), {
+        message: '429 Too Many Requests', status: 429, statusText: 'Too Many Requests', retryAfter,
+        method: 'GET', path: '/timestamp'
+      })
+      request('GET', '/timestamp')
+    })
+  }
+
+  for (const [label, statusText, data, message] of [
+    ['an empty response', 'Service Unavailable', '', '503 Service Unavailable'],
+    ['no status text', undefined, { message: 'Temporarily offline' }, '503: Temporarily offline'],
+    ['no status text or detail', '', null, '503'],
+    ['a duplicate message', 'Service Unavailable', { message: 'Service Unavailable' }, '503 Service Unavailable'],
+    ['a message with the status prefix', 'Service Unavailable',
+      { message: '503 Service Unavailable: Try later' }, '503 Service Unavailable: Try later'],
+    ['a message with the status text prefix', 'Service Unavailable',
+      { message: 'Service Unavailable: Try later' }, '503 Service Unavailable: Try later'],
+    ['a message with the status code and no status text', undefined,
+      { message: '503 Service Unavailable' }, '503 Service Unavailable'],
+    ['an HTML body', 'Service Unavailable', '<html>Proxy error</html>', '503 Service Unavailable'],
+    ['markup in the message', 'Service Unavailable', { message: '<p>Proxy error</p>' }, '503 Service Unavailable'],
+    ['an object in the message', 'Service Unavailable', { message: { accountId: 42 } }, '503 Service Unavailable'],
+    ['an array body', 'Service Unavailable', [{ message: 'Try later' }], '503 Service Unavailable']
+  ]) {
+    it(`reports HTTP 503 with ${label}`, async function () {
+      adapter.mock.mockImplementation(async () => {
+        throw new axios.AxiosError('Request failed', 'ERR_BAD_RESPONSE', undefined, undefined, {
+          status: 503, statusText, data
+        })
+      })
+      await assert.rejects(polo.getTimestamp(), {
+        message, code: 'ERR_BAD_RESPONSE', status: 503, statusText: statusText || undefined
+      })
+      request('GET', '/timestamp')
+    })
+  }
+
+  for (const [label, failure, code, message] of [
+    ['connection reset', new Error('Connection reset'), 'ECONNRESET', 'Connection reset'],
+    ['timeout', new axios.AxiosError('timeout of 1000ms exceeded', 'ECONNABORTED'), 'ECONNABORTED', 'timeout of 1000ms exceeded'],
+    ['cancellation', new axios.CanceledError(), 'ERR_CANCELED', 'canceled'],
+    ['URL in a transport error', new Error('Failed to fetch https://api.poloniex.com/?query=private-value'),
+      'ERR_NETWORK', 'Request failed']
+  ]) {
+    it(`reports ${label} without HTTP metadata or retries`, async function () {
+      adapter.mock.mockImplementation(async () => { throw Object.assign(failure, { code }) })
+      await assert.rejects(polo.getTimestamp(), {
+        name: 'Error', message, code, status: undefined, statusText: undefined, retryAfter: undefined,
+        method: 'GET', path: '/timestamp'
+      })
+      request('GET', '/timestamp')
+    })
+  }
+
+  for (const [label, status, statusText, detail] of [
+    ['private account details', 401, 'Unauthorized', () => 'Authentication failed for private account private-value'],
+    ['a signature', 400, 'Bad Request', config => `Rejected ${config.headers.signature}`],
+    ['configured credentials', 400, 'Bad Request', () => 'Invalid credentials for test-key and test-secret'],
+    ['an authentication header', 400, 'Bad Request', () => 'Authorization: Bearer private-value'],
+    ['a request body', 400, 'Bad Request', config => `Rejected order ${config.data}`]
+  ]) {
+    it(`omits ${label} from the HTTP ${status} error`, async function () {
+      adapter.mock.mockImplementation(async config => {
+        throw new axios.AxiosError(`Request failed for ${config.headers.key}`, 'ERR_BAD_REQUEST', config,
+          { privateAccount: 'private-value' }, {
+            status, statusText, data: { code: 601, message: detail(config), privateAccount: 'private-value' }
+          })
+      })
+      await assert.rejects(polo.createOrder({ ...order, clientOrderId: 'private-value' }), error => {
+        assert.equal(Object.getPrototypeOf(error), Error.prototype)
+        assert.equal(error.message, `${status} ${statusText}`)
+        assert.equal(error.code, 601)
+        assert.match(error.stack, /^Error: /)
+        assert.deepEqual(Object.getOwnPropertyNames(error).sort(),
+          ['code', 'message', 'method', 'path', 'retryAfter', 'stack', 'status', 'statusText'])
+        const signature = request('POST', '/orders').headers.signature
+        const rendered = inspect(error, { showHidden: true })
+        for (const sensitive of ['test-key', 'test-secret', signature, 'private-value']) {
+          assert.ok(!rendered.includes(sensitive))
+        }
+        return true
+      })
     })
   }
 })

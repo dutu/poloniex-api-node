@@ -53,21 +53,48 @@ export default class Poloniex {
     return params
   }
 
-  #customErrorMessage(err) {
-    let message
-    let messageArr = []
-    if (err.response?.status) messageArr.push(err.response.status)
-    if (err.response?.statusText) messageArr.push(err.response.statusText)
-    if (messageArr.length > 0) messageArr = [messageArr.join(' ') + ':']
-    if (err.response?.data?.message) messageArr.push(err.response.data.message)
-    if (messageArr.length > 0) {
-      message = messageArr.join(' ')
-    } else {
-      message = err.message
+  static #createRequestError(err, method, path, credentials) {
+    const response = err?.response
+    const status = typeof response?.status === 'number' ? response.status : undefined
+    const authenticationFailure = status === 401 || status === 403
+
+    // Omit markup, payloads, and text that echoes request credentials.
+    const safeText = value => {
+      if (typeof value !== 'string' || /[\r\n<>{}\[\]=]|https?:\/\//i.test(value)) return undefined
+      if (/\b(?:authorization|api[-_ ]?key|signature|signTimestamp)\s*:/i.test(value)) return undefined
+      if (credentials.some(credential => credential && value.includes(credential))) return undefined
+      return value.trim().replace(/:+$/, '').trimEnd() || undefined
     }
 
-    const code = err.response?.data?.code || err.code
-    return { message, code }
+    const statusText = safeText(response?.statusText)
+    const summary = [status, statusText].filter(value => value !== undefined).join(' ')
+    const responseMessage = authenticationFailure ? undefined : response?.data?.message
+    const detail = safeText(response ? responseMessage : err?.message)
+
+    let message = summary || detail || 'Request failed'
+    if (summary && detail) {
+      const lowerDetail = detail.toLowerCase()
+      if (lowerDetail.startsWith(summary.toLowerCase() + ':') || (!statusText && detail.startsWith(`${status} `))) {
+        message = detail
+      } else if (statusText && lowerDetail.startsWith(statusText.toLowerCase() + ':')) {
+        message = status === undefined ? detail : `${status} ${detail}`
+      } else if (![summary, statusText, status?.toString()].some(part => part?.toLowerCase() === lowerDetail)) {
+        message = summary + ': ' + detail
+      }
+    }
+
+    const exchangeCode = response?.data?.code
+    const code = (typeof exchangeCode === 'number' || typeof exchangeCode === 'string' ? exchangeCode : undefined)
+      ?? err?.code
+    const retryAfter = response?.headers?.get?.('retry-after')
+    return Object.assign(new Error(message), {
+      code: typeof code === 'number' || typeof code === 'string' ? code : undefined,
+      status,
+      statusText,
+      retryAfter: typeof retryAfter === 'string' ? retryAfter : undefined,
+      method,
+      path: path.split(/[?#]/, 1)[0]
+    })
   }
 
   /* Public endpoints always use GET. */
@@ -101,10 +128,7 @@ export default class Poloniex {
       const response = await axios({ method, url, headers, params, data, ...(paramsSerializer && { paramsSerializer }) })
       return response.data
     } catch (err) {
-      const { message, code } = this.#customErrorMessage(err)
-      const error = new Error(message)
-      error.code = code
-      throw error
+      throw Poloniex.#createRequestError(err, method, path, [this.#apiKey, this.#apiSecret, headers?.signature])
     }
   }
 
