@@ -22,6 +22,8 @@
 
 **REST errors** — Request failures now expose HTTP status, status text, the raw `Retry-After` header, and the request method and path on standard `Error` objects. Poloniex error codes take precedence over request and network codes and retain their original type. See [REST error handling](README.md#rest-error-handling).
 
+**Spot REST** — Added `getAccountsInterestHistory()` for margin interest records and `withdrawCurrencyV2()` for on-chain withdrawals and transfers to Poloniex or HTX accounts. See [Authenticated API Methods](README.md#authenticated-api-methods).
+
 **Development** — The repository now uses npm with `package-lock.json` instead of Yarn PnP. Install dependencies with `npm ci` and run the JavaScript in `src/` directly; there is no build step.
 
 ## Earlier releases

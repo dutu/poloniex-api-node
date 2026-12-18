@@ -394,6 +394,22 @@ export default class Poloniex {
   }
 
   /**
+   * Get margin interest records. Poloniex defaults to the last 7 days and
+   * accepts time ranges up to 90 days.
+   *
+   * @param {Object} [requestParameters]
+   * @param {Number} [requestParameters.limit] - maximum number of records (default 10, maximum 100)
+   * @param {Number|String} [requestParameters.from] - record ID to start from (default 0)
+   * @param {"PRE"|"NEXT"} [requestParameters.direction] - pagination direction (default NEXT)
+   * @param {Number} [requestParameters.startTime] - start time in milliseconds since the Unix epoch
+   * @param {Number} [requestParameters.endTime] - end time in milliseconds since the Unix epoch
+   * @returns {Promise<*>} - Poloniex response
+   */
+  getAccountsInterestHistory(requestParameters) {
+    return this.#requestAuth('GET', '/accounts/interest/history', requestParameters)
+  }
+
+  /**
    * Get a list of all the accounts within an Account Group for a user.
    *
    * @returns {Promise<*>} - Poloniex response
@@ -500,6 +516,25 @@ export default class Poloniex {
    */
   withdrawCurrency(requestParameters) {
     return this.#requestAuth('POST', '/wallets/withdraw', requestParameters)
+  }
+
+  /**
+   * Submit an on-chain withdrawal or transfer to a Poloniex or HTX account.
+   *
+   * @param {Object} requestParameters
+   * @param {String} requestParameters.coin - currency symbol
+   * @param {String} requestParameters.amount - withdrawal amount
+   * @param {String} [requestParameters.network] - target network, required for on-chain withdrawals
+   * @param {String} [requestParameters.address] - destination address, required for on-chain withdrawals
+   * @param {String} [requestParameters.addressTag] - memo for currencies that use a shared deposit address
+   * @param {Boolean} [requestParameters.allowBorrow] - allow withdrawal of borrowed funds (default false)
+   * @param {String} [requestParameters.withdrawOrderId] - caller-supplied ID for idempotent submissions (up to 32 characters)
+   * @param {"0"|"1"|"2"|"3"|"4"} [requestParameters.withdrawalType] - 0 on-chain (default), 1 Poloniex email, 2 Poloniex phone, 3 Poloniex UUID, 4 HTX UID
+   * @param {String} [requestParameters.toAccount] - recipient account identifier for types 1–4
+   * @returns {Promise<*>} - Poloniex response
+   */
+  withdrawCurrencyV2(requestParameters) {
+    return this.#requestAuth('POST', '/v2/wallets/withdraw', requestParameters)
   }
 
   /**

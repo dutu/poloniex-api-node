@@ -165,6 +165,7 @@ cancellation, transfer, or withdrawal.
  * [`accountsTransfer`](https://api-docs.poloniex.com/spot/api/private/account#accounts-transfer) - transfer amount of currency from an account to another account for a user
  * [`getAccountsTransferRecords`](https://api-docs.poloniex.com/spot/api/private/account#accounts-transfer-records) - get a list of transfer records of a user
  * [`getFeeInfo`](https://api-docs.poloniex.com/spot/api/private/account#fee-info) - get fee rate
+ * [`getAccountsInterestHistory`](https://api-docs.poloniex.com/spot/api/private/account#interest-history) - get margin interest records with optional pagination and time filters
 
 #### Subaccounts
  * [`getSubaccountsInfo`](https://api-docs.poloniex.com/spot/api/private/subaccount#subaccount-information) - get a list of all the accounts within an Account Group for a user
@@ -177,6 +178,7 @@ cancellation, transfer, or withdrawal.
  * [`getWalletsActivityRecords`](https://api-docs.poloniex.com/spot/api/private/wallet#wallets-activity-records) - get deposit and withdrawal activity history
  * [`createNewCurrencyAddress`](https://api-docs.poloniex.com/spot/api/private/wallet#new-currency-address) - Create a new address for a currency
  * [`withdrawCurrency`](https://api-docs.poloniex.com/spot/api/private/wallet#withdraw-currency) - immediately places a withdrawal for a given currency
+ * [`withdrawCurrencyV2`](https://api-docs.poloniex.com/spot/api/private/wallet#withdraw-currency-v2) - submit an on-chain withdrawal or transfer to a Poloniex or HTX account using the v2 request parameters
 
 #### Margin
  * [`getMarginAccountInfo`](https://api-docs.poloniex.com/spot/api/private/margin#account-margin) - get account margin information

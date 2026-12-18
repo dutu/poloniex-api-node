@@ -85,6 +85,27 @@ describe('Authenticated REST', function () {
       'HzEvLEoFip8pbwSmenIzuFMBIsZSfqkVFsMGOuleMCU=')
   })
 
+  it('signs and sends interest history pagination and time filters', async function () {
+    const records = [{ id: '9007199254740993', currencyName: 'USDT', interest: '0.01' }]
+    adapter.mock.mockImplementation(async () => ({ data: records }))
+    const filters = Object.freeze({
+      limit: 25, from: '9007199254740993', direction: 'PRE', startTime: 1699900000000, endTime: timestamp
+    })
+    assert.deepEqual(await polo.getAccountsInterestHistory(filters), records)
+    const { headers, params, paramsSerializer } = request('GET', '/accounts/interest/history')
+    assert.deepEqual(params, filters)
+    const query = 'direction=PRE&endTime=1700000000000&from=9007199254740993&limit=25'
+    assert.equal(paramsSerializer.serialize(params), `${query}&startTime=1699900000000`)
+    checkHeaders(headers, `GET\n/accounts/interest/history\n${query}&signTimestamp=${timestamp}&startTime=1699900000000`)
+  })
+
+  it('uses the exchange defaults when interest history filters are omitted', async function () {
+    await polo.getAccountsInterestHistory()
+    const { headers, params } = request('GET', '/accounts/interest/history')
+    assert.deepEqual(params, {})
+    checkHeaders(headers, `GET\n/accounts/interest/history\nsignTimestamp=${timestamp}`)
+  })
+
   it('puts the account ID in the path only', async function () {
     await polo.getAccountsBalances({ id: '42', getApiCallRateInfo: false })
     const config = request('GET', '/accounts/42/balances')
@@ -178,6 +199,29 @@ describe('Authenticated REST', function () {
       assert.equal(config.data, Object.keys(body).length ? JSON.stringify(body) : undefined)
       const prefix = Object.keys(body).length ? `requestBody=${config.data}&` : ''
       checkHeaders(config.headers, `${method}\n${path}\n${prefix}signTimestamp=${timestamp}`, signatures[name])
+    })
+  }
+
+  for (const [label, body] of [
+    ['on-chain withdrawal', {
+      coin: 'XRP', amount: '1.50', network: 'XRP', address: 'test-address', addressTag: '123', allowBorrow: false
+    }],
+    ['Poloniex account transfer', {
+      coin: 'USDT', amount: '1.50', withdrawalType: '1', toAccount: 'recipient@example.test'
+    }],
+    ['HTX account transfer', {
+      coin: 'USDT', amount: '1.50', withdrawalType: '4', toAccount: '42', withdrawOrderId: 'test-withdrawal'
+    }]
+  ]) {
+    it(`withdrawCurrencyV2() signs and sends a v2 ${label}`, async function () {
+      const response = { withdrawalRequestsId: 42 }
+      adapter.mock.mockImplementation(async () => ({ data: response }))
+      const options = Object.freeze({ ...body, getApiCallRateInfo: false })
+      assert.deepEqual(await polo.withdrawCurrencyV2(options), response)
+      const { data, headers, params } = request('POST', '/v2/wallets/withdraw')
+      assert.deepEqual(params, {})
+      assert.equal(data, JSON.stringify(body))
+      checkHeaders(headers, `POST\n/v2/wallets/withdraw\nrequestBody=${data}&signTimestamp=${timestamp}`)
     })
   }
 
