@@ -7,8 +7,7 @@
     "verbose": true
   },
   "source": {
-    "includePattern": ".+\\.m?js(doc|x)?$",
-    "include": ["lib/"]
+    "include": ["src/"]
   },
   "sourceType": "module"
 }

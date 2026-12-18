@@ -20,6 +20,11 @@ poloniex-api-node
 
 See detailed [GitHub Releases](https://github.com/dutu/poloniex-api-node/releases)
 
+## Breaking change in v4.0.0 (unreleased)
+
+Version 4 ships as ES modules (ESM) only and drops official CommonJS support.
+Existing default imports from `poloniex-api-node` continue to work.
+
 ## Breaking changes introduced in version 3.0.0
 
 Legacy Poloniex API is no longer supported.
@@ -30,19 +35,26 @@ Module supporting the legacy API has been moved to [branch legacy_API](https://g
 
 Requires Node.js 22.13.0 or later.
 
-    npm install --save poloniex-api-node
+    npm install poloniex-api-node
+
+For v4, use `"type": "module"` in your project's `package.json` and import the default export.
+
+```js
+import Poloniex from 'poloniex-api-node'
+
+const poloniex = new Poloniex()
+```
 
 # Development
 
-Use the npm bundled with Node.js 22, 24 or 26. From the repository root, install the locked dependencies and build the CommonJS export.
+Node.js runs the JavaScript in `src/` directly. No build step is required.
+From the repository root, install the locked dependencies with the npm bundled with Node.js 22, 24 or 26.
 
     npm ci
-    npm run build
 
 Run the offline package and rate-limit checks on Node.js 22 or 24. On Node.js 26, Mocha 10's CLI fails to load `yargs` before tests start.
 
-    npm run test:cjs -- --grep 'package\.json|API call rate info|should return api calls info'
-    npm run test:esm -- --grep 'API call rate info|should return api calls info'
+    npm test -- --grep 'Package export|API call rate info|should return api calls info'
 
 **Warning** — Unfiltered `npm test` runs live REST and WebSocket tests. Authenticated tests use `apiKey` and `apiSecret` and can submit real orders.
 

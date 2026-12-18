@@ -1,11 +1,11 @@
 import chai from 'chai'
-import Poloniex from '../../lib/poloniex.mjs'
+import Poloniex from '../src/poloniex.js'
 
 const expect = chai.expect
 
 const delay = (ms) => new Promise((resolve) => setTimeout(() => resolve(), ms))
 
-describe('REST tests - ESM', function () {
+describe('REST tests', function () {
   const expectGetCallRateInfoResult = (result) => {
     expect(result).to.be.an('array').with.lengthOf(3)
     expect(result[0]).to.be.a('string').and.to.be.oneOf(['riPub', 'nriPub', 'riPriv', 'nriPriv'])

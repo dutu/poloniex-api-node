@@ -1,12 +1,12 @@
 import chai from 'chai'
 import Debug from "debug"
-import Poloniex from '../../lib/poloniex.mjs'
+import Poloniex from '../src/poloniex.js'
 
 const expect = chai.expect
 
 const delay = (ms) => new Promise((resolve) => setTimeout(() => resolve(), ms))
 
-describe('WebSocket tests - ESM', function () {
+describe('WebSocket tests', function () {
   describe('Public WebSocket', function () {
     let ws
 
