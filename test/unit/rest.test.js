@@ -110,6 +110,18 @@ describe('Authenticated REST', function () {
       '1lkcRR3CzXoGKLPdWR7pj6dj/mlMnCpmZw0dycbYS1w=')
   })
 
+  for (const [name, path] of [['cancelAllOrders', '/orders'], ['cancelAllSmartOrders', '/smartorders']]) {
+    for (const [label, args] of [['no arguments', []], ['an empty options object', [{}]]]) {
+      it(`${name}() signs and sends an empty JSON object with ${label}`, async function () {
+        await polo[name](...args)
+        const { data, headers, params } = request('DELETE', path)
+        assert.deepEqual(params, {})
+        assert.equal(data, '{}')
+        checkHeaders(headers, `DELETE\n${path}\nrequestBody={}&signTimestamp=${timestamp}`)
+      })
+    }
+  }
+
   it('excludes the order ID from the query and signature', async function () {
     await polo.getOrderDetails(Object.freeze({ id: '42' }))
     const config = request('GET', '/orders/42')

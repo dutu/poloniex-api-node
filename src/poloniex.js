@@ -123,9 +123,12 @@ export default class Poloniex {
     const input = Poloniex.#prepareParameters(requestParameters, pathKey, requiredPathParameter)
     const isGet = method === 'GET'
     const params = isGet ? input : {}
-    const body = isGet || Object.keys(input).length === 0 ? undefined : input
+    const hasBodyParameters = !isGet && Object.keys(input).length > 0
+    const requiresBody = method === 'DELETE' && (path === '/orders' || path === '/smartorders')
+    const emptyBody = requiresBody && !hasBodyParameters ? '{}' : undefined
+    const body = hasBodyParameters ? input : emptyBody
     const paramsSerializer = isGet ? { serialize: () => Poloniex.#serializeQuery(input) } : undefined
-    const headers = this.#getRequestHeaders(method, path, input)
+    const headers = this.#getRequestHeaders(method, path, input, emptyBody)
     return this.#sendRequest(method, path, params, body, headers, paramsSerializer)
   }
 

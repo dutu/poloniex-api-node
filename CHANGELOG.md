@@ -18,7 +18,7 @@
 
 **Fix** — `createBatchOrders({ orders })` now signs and sends `orders` as a top-level JSON array.
 
-**Fix** — Authenticated GET requests now transmit the same sorted, URI-encoded query string that is signed (axios previously encoded spaces as `+` and left `,` unescaped), and DELETE/POST/PUT requests without parameters no longer send an empty `{}` body. Signed payloads are unchanged.
+**Fix** — Authenticated GET requests now transmit the same sorted, URI-encoded query string that is signed (axios previously encoded spaces as `+` and left `,` unescaped). DELETE/POST/PUT requests without parameters omit the body when the endpoint allows it. `cancelAllOrders()` and `cancelAllSmartOrders()` sign and send `{}` when called without filters.
 
 **REST errors** — Request failures now expose HTTP status, status text, the raw `Retry-After` header, and the request method and path on standard `Error` objects. Poloniex error codes take precedence over request and network codes and retain their original type. See [REST error handling](README.md#rest-error-handling).
 

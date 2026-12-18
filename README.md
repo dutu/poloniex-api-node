@@ -191,7 +191,7 @@ cancellation, transfer, or withdrawal.
  * [`getOrderDetails`](https://api-docs.poloniex.com/spot/api/private/order#order-details) - get an order’s status
  * [`cancelOrder`](https://api-docs.poloniex.com/spot/api/private/order#cancel-order-by-id) - cancel an active order
  * [`cancelBatchOrders`](https://api-docs.poloniex.com/spot/api/private/order#cancel-multiple-orders-by-ids) - batch cancel one or many active orders in an account by IDs
- * [`cancelAllOrders`](https://api-docs.poloniex.com/spot/api/private/order#cancel-all-orders) - cancel all orders in an account
+ * [`cancelAllOrders`](https://api-docs.poloniex.com/spot/api/private/order#cancel-all-orders) - cancel all orders in an account. The client signs and sends `{}` when called without filters.
  * [`setKillSwitch`](https://api-docs.poloniex.com/spot/api/private/order#kill-switch) - set a timer that cancels all regular and smartorders after the timeout has expired
  * [`getKillSwitchStatus`](https://api-docs.poloniex.com/spot/api/private/order#kill-switch-status) - get status of kill switch
 
@@ -202,7 +202,7 @@ cancellation, transfer, or withdrawal.
  * [`getSmartOrderDetails`](https://api-docs.poloniex.com/spot/api/private/smart-order#order-details) - get a smart order’s status
  * [`cancelSmartOrder`](https://api-docs.poloniex.com/spot/api/private/smart-order#cancel-order-by-id) - cancel a smart order
  * [`cancelBatchSmartOrders`](https://api-docs.poloniex.com/spot/api/private/smart-order#cancel-multiple-orders-by-id) - batch cancel one or many smart orders in an account by IDs
- * [`cancelAllSmartOrders`](https://api-docs.poloniex.com/spot/api/private/smart-order#cancel-all-orders) - batch cancel all smart orders in an account
+ * [`cancelAllSmartOrders`](https://api-docs.poloniex.com/spot/api/private/smart-order#cancel-all-orders) - batch cancel all smart orders in an account. The client signs and sends `{}` when called without filters.
 
 #### Order History
  * [`getOrdersHistory`](https://api-docs.poloniex.com/spot/api/private/order-history#orders-history) - get a list of historical orders in an account
