@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
 import { createHmac } from 'node:crypto'
+import { once } from 'node:events'
+import { createServer } from 'node:http'
 import { afterEach, beforeEach, describe, it } from 'node:test'
 import { inspect } from 'node:util'
 import axios from 'axios'
@@ -283,6 +285,30 @@ describe('Authenticated REST', function () {
 })
 
 describe('REST request errors', function () {
+  it('reports redirects without requesting their destination', async function (t) {
+    const requests = []
+    const server = createServer((request, response) => {
+      requests.push(request.url)
+      if (request.url === '/redirected') {
+        response.end('{}')
+        return
+      }
+      response.writeHead(307, { Location: '/redirected' }).end()
+    })
+    t.after(() => new Promise(resolve => server.close(resolve)))
+    server.listen(0, '127.0.0.1')
+    await once(server, 'listening')
+
+    const httpAdapter = axios.getAdapter('http')
+    axios.defaults.adapter = config => httpAdapter({
+      ...config, url: new URL(config.url).pathname, baseURL: `http://127.0.0.1:${server.address().port}`, proxy: false
+    })
+
+    await assert.rejects(polo.getTimestamp(), { status: 307, path: '/timestamp' })
+    await assert.rejects(polo.getAccountsInfo(), { status: 307, path: '/accounts' })
+    assert.deepEqual(requests, ['/timestamp', '/accounts'])
+  })
+
   for (const [label, exchangeCode, transportCode, code] of [
     ['numeric', 21709, 'ERR_BAD_REQUEST', 21709],
     ['zero', 0, 'ERR_BAD_REQUEST', 0],

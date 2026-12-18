@@ -94,6 +94,8 @@ const tradesHistory = poloniex.getTradesHistory({ limit: 1000, symbols: 'BTC_USD
 
 Failed REST requests reject with a standard JavaScript `Error` with its usual
 `name` and `stack`. Unavailable properties are `undefined`.
+Public and authenticated REST requests reject with the redirect's HTTP status
+without following it.
 
 | Property | Type | Description |
 | --- | --- | --- |

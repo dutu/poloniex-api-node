@@ -135,7 +135,9 @@ export default class Poloniex {
   async #sendRequest(method, path, params, data, headers, paramsSerializer) {
     const url = Poloniex.#baseUrl.rest + path
     try {
-      const response = await axios({ method, url, headers, params, data, ...(paramsSerializer && { paramsSerializer }) })
+      const response = await axios({
+        method, url, headers, params, data, maxRedirects: 0, ...(paramsSerializer && { paramsSerializer })
+      })
       return response.data
     } catch (err) {
       throw Poloniex.#createRequestError(err, method, path, [this.#apiKey, this.#apiSecret, headers?.signature])
