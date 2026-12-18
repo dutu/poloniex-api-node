@@ -12,6 +12,7 @@ import { checkWebSocket, socketOptions } from '../helpers/websocket.js'
 
 const publicChannel = { channel: 'symbols', symbol: 'BTC_USDT' }
 const privateChannel = { channel: 'balances', authenticate: true }
+const hmacCredentials = { apiKey: 'test-key', apiSecret: 'test-secret' }
 // Precomputed for GET\n/ws\nsignTimestamp=<timestamp> on open and reconnect.
 const initialAuth = {
   key: 'test-key', signTimestamp: 1700000000000, signature: 'DsLesOsJLFNuHs8UZAbKMbf9V+ZKGdiIVdarvMouM54='
@@ -68,7 +69,7 @@ function mockSocket(t, ws) {
 describe('WebSocket initialization', function () {
   it('opens both connections by default and supports deferred opening', function (t) {
     const connect = t.mock.method(ForeverWebSocket.prototype, 'connect', () => {})
-    const polo = new Poloniex()
+    const polo = new Poloniex(hmacCredentials)
     polo.newPublicWebSocket()
     polo.newAuthenticatedWebSocket()
     assert.equal(connect.mock.callCount(), 2)
@@ -82,25 +83,39 @@ describe('WebSocket initialization', function () {
     assert.equal(auth.url, 'wss://ws.poloniex.com/ws/private')
   })
 
-  it('rejects private connections locally with only Ed25519 credentials and still opens public connections', function (t) {
-    const connect = t.mock.method(ForeverWebSocket.prototype, 'connect', () => {})
-    const polo = new Poloniex({ apiKey: 'ed25519-api-key', ed25519PrivateKey: generateKeyPairSync('ed25519').privateKey })
-    const error = { message: 'Private WebSocket authentication requires HMAC credentials (apiKey and apiSecret)' }
-    assert.throws(() => polo.newAuthenticatedWebSocket(), error)
-    assert.throws(() => polo.newAuthenticatedWebSocket({ automaticOpen: false }), error)
-    assert.equal(connect.mock.callCount(), 0)
+  const ed25519PrivateKey = generateKeyPairSync('ed25519').privateKey
+  for (const [label, credentials, hasHmacCredentials] of [
+    ['no credentials', {}, false],
+    ['only an API key', { apiKey: hmacCredentials.apiKey }, false],
+    ['only an API secret', { apiSecret: hmacCredentials.apiSecret }, false],
+    ['only Ed25519 credentials', { apiKey: 'ed25519-api-key', ed25519PrivateKey }, false],
+    ['HMAC credentials', hmacCredentials, true],
+    ['HMAC and Ed25519 credentials', { ...hmacCredentials, ed25519PrivateKey }, true]
+  ]) {
+    it(`checks private and public WebSocket availability with ${label}`, function (t) {
+      const connect = t.mock.method(ForeverWebSocket.prototype, 'connect', () => {})
+      const polo = new Poloniex(credentials)
+      if (hasHmacCredentials) {
+        assert.equal(polo.newAuthenticatedWebSocket().url, 'wss://ws.poloniex.com/ws/private')
+      } else {
+        const error = { name: 'Error', message: 'Private WebSocket authentication requires apiKey and apiSecret' }
+        assert.throws(() => polo.newAuthenticatedWebSocket(), error)
+        assert.throws(() => polo.newAuthenticatedWebSocket({ automaticOpen: false }), error)
+      }
 
-    const ws = polo.newPublicWebSocket()
-    assert.equal(connect.mock.callCount(), 1)
-    assert.equal(ws.url, 'wss://ws.poloniex.com/ws/public')
-  })
+      const privateConnectCount = hasHmacCredentials ? 1 : 0
+      assert.equal(connect.mock.callCount(), privateConnectCount)
+      assert.equal(polo.newPublicWebSocket().url, 'wss://ws.poloniex.com/ws/public')
+      assert.equal(connect.mock.callCount(), privateConnectCount + 1)
+    })
+  }
 
   it('forwards handshake options while keeping the private endpoint fixed', async function (t) {
     const request = t.mock.method(https, 'request', () => {
       throw new Error('Stop before opening a network connection')
     })
     const factory = t.mock.fn()
-    const ws = new Poloniex().newAuthenticatedWebSocket({
+    const ws = new Poloniex(hmacCredentials).newAuthenticatedWebSocket({
       automaticOpen: false, reconnect: null, handshakeTimeout: 2500,
       createWebSocket: factory, createConnection: factory, followRedirects: true
     })
@@ -272,7 +287,7 @@ describe('WebSocket scenarios', function () {
   })
 
   it('rejects failed authentication without subscribing or exposing the response', async function (t) {
-    const ws = new Poloniex().newAuthenticatedWebSocket(socketOptions)
+    const ws = new Poloniex(hmacCredentials).newAuthenticatedWebSocket(socketOptions)
     const socket = mockSocket(t, ws)
     socket.once('sent', () => socket.message({ channel: 'auth', data: { success: false, reason: 'sensitive' } }))
     await assert.rejects(checkWebSocket(ws, t.signal, privateChannel), { message: 'WebSocket authentication failed' })
@@ -290,7 +305,7 @@ describe('WebSocket scenarios', function () {
   })
 
   it('reports private socket errors without leaking details', async function (t) {
-    const ws = new Poloniex().newAuthenticatedWebSocket(socketOptions)
+    const ws = new Poloniex(hmacCredentials).newAuthenticatedWebSocket(socketOptions)
     const socket = mockSocket(t, ws)
     socket.once('sent', () => {
       socket.message({ channel: 'auth', data: { success: true } })

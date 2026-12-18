@@ -97,12 +97,9 @@ const poloniex = new Poloniex({
 const balances = await poloniex.getAccountsBalances()
 ```
 
-Private WebSocket authentication requires an HMAC API key and secret.
-`newAuthenticatedWebSocket()` throws synchronously before connecting when the
-client has an Ed25519 private key and no `apiSecret`. Use an HMAC API key and
-secret in a separate client for private WebSocket connections when your REST
-client uses an Ed25519 API key. Public WebSockets work with any authentication
-configuration.
+Use a separate client with an HMAC API key and secret for
+[private WebSocket connections](#authenticated-channels) when your REST client
+uses a different API key for Ed25519 authentication.
 
 ## REST API
 
@@ -279,6 +276,7 @@ JSON.
 
 ### Public channels
 
+Public WebSockets are available with any credential configuration.
 Set `automaticOpen: false` to defer connecting until you call `connect()`.
 Subscribe to [public channels](https://api-docs.poloniex.com/spot/websocket/reference-data) on each `open`.
 
@@ -297,6 +295,11 @@ await ws.connect()
 ```
 
 ### Authenticated channels
+
+`newAuthenticatedWebSocket()` requires both `apiKey` and `apiSecret` for HMAC
+authentication, regardless of the REST signing method. If either credential is
+missing, the method throws synchronously before creating the socket, even with
+`automaticOpen: false`.
 
 The wrapper sends a freshly signed authentication request on every open, including
 after reconnection. Wait for successful authentication before subscribing to

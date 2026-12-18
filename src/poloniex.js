@@ -976,18 +976,18 @@ export default class Poloniex {
   }
 
   /**
-   * Connects to private channels and authenticates on every open, including reconnects.
+   * Connects to private channels and authenticates with HMAC on every open, including reconnects.
    * Sends a JSON ping every 20 seconds by default.
    *
    * @param {Object} [options] - Connection options forwarded to forever-websocket.
    * @returns {ForeverWebSocket} Private WebSocket instance.
-   * @throws {Error} If an Ed25519 private key is configured without an HMAC secret.
+   * @throws {Error} Synchronously if apiKey or apiSecret is missing, regardless of REST authentication.
    * @example
    * const ws = poloniex.newAuthenticatedWebSocket({ reconnect: null })
    */
   newAuthenticatedWebSocket(options = {}) {
-    if (this.#ed25519PrivateKey && !this.#apiSecret) {
-      throw new Error('Private WebSocket authentication requires HMAC credentials (apiKey and apiSecret)')
+    if (!this.#apiKey || !this.#apiSecret) {
+      throw new Error('Private WebSocket authentication requires apiKey and apiSecret')
     }
     const ws = this.#createWebSocket(Poloniex.#baseUrl.wsPrivate, options, dbg_wsAuth)
 
