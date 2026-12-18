@@ -385,6 +385,26 @@ describe('Ed25519 REST authentication', function () {
     checkSignature(headers, `POST\n/orders/batch\nrequestBody=${data}&signTimestamp=${timestamp}`)
   })
 
+  it('signs a single-order cancellation without a request body', async function () {
+    const client = new Poloniex({ apiKey: 'ed25519-api-key', ed25519PrivateKey: privateKey })
+    await client.cancelOrder({ id: '42' })
+
+    const { data, headers, params } = request('DELETE', '/orders/42')
+    assert.deepEqual(params, {})
+    assert.equal(data, undefined)
+    checkSignature(headers, `DELETE\n/orders/42\nsignTimestamp=${timestamp}`)
+  })
+
+  it('signs and sends an empty JSON object when cancelling all orders', async function () {
+    const client = new Poloniex({ apiKey: 'ed25519-api-key', ed25519PrivateKey: privateKey })
+    await client.cancelAllOrders()
+
+    const { data, headers, params } = request('DELETE', '/orders')
+    assert.deepEqual(params, {})
+    assert.equal(data, '{}')
+    checkSignature(headers, `DELETE\n/orders\nrequestBody={}&signTimestamp=${timestamp}`)
+  })
+
   it('rejects invalid key material, public keys, and other key algorithms', function () {
     const otherPrivateKey = generateKeyPairSync('x25519').privateKey
     for (const ed25519PrivateKey of ['invalid PEM', publicKey, otherPrivateKey]) {

@@ -14,8 +14,9 @@ Tests use the native Node.js test runner and strict assertions.
 | --- | --- | --- |
 | `npm test` | Offline unit tests | No |
 | `npm run test:integration:public` | Live public API | No |
-| `npm run test:integration:authenticated` | Live authenticated API | Yes |
-| `npm run test:integration` | All live integration tests | Yes |
+| `npm run test:integration:authenticated` | Live HMAC-authenticated REST and WebSocket API | HMAC |
+| `npm run test:integration:ed25519` | Live Ed25519-authenticated REST API | Ed25519 |
+| `npm run test:integration` | All live integration tests | HMAC required, Ed25519 optional |
 
 Use `npm test` for offline testing. Running `node --test` directly also
 discovers integration tests.
@@ -43,7 +44,7 @@ No credentials required.
 The WebSocket test verifies connection establishment, subscription to
 the `symbols` channel, heartbeat response and connection closure.
 
-### Authenticated API
+### HMAC-authenticated API
 
 Requires a **read-only API key** with both `apiKey` and `apiSecret`
 environment variables set. Tests fail if either variable is missing.
@@ -63,7 +64,19 @@ The WebSocket test verifies connection establishment, authentication,
 subscription to the `balances` channel, heartbeat response and
 connection closure.
 
-Only the methods listed above are tested against the live exchange.
+### Ed25519-authenticated REST API
+
+The opt-in test calls [`GET /accounts`](https://api-docs.poloniex.com/spot/api/private/account#account-information)
+through `getAccountsInfo()` and checks that the response contains account IDs.
+Use a read-only Spot API key with the Ed25519 public key registered in Poloniex.
+Set `POLONIEX_ED25519_API_KEY` to that API key and `POLONIEX_ED25519_KEY_FILE`
+to the path of its matching PKCS#8 PEM private key outside the repository. Then run:
+
+    npm run test:integration:ed25519
+
+The test skips when both variables are unset and fails when only one is supplied.
+The standalone command runs with Ed25519 credentials alone. The combined
+integration command also runs the test when both variables are set.
 
 ## Continuous integration
 
