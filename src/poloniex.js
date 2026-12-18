@@ -535,6 +535,8 @@ export default class Poloniex {
   /**
    * Submit an on-chain withdrawal or transfer to a Poloniex or HTX account.
    *
+   * Poloniex processes withdrawals without email confirmation. The API key must have withdrawal permission.
+   *
    * @param {Object} requestParameters
    * @param {String} requestParameters.coin - currency symbol
    * @param {String} requestParameters.amount - withdrawal amount
@@ -546,6 +548,13 @@ export default class Poloniex {
    * @param {"0"|"1"|"2"|"3"|"4"} [requestParameters.withdrawalType] - 0 on-chain (default), 1 Poloniex email, 2 Poloniex phone, 3 Poloniex UUID, 4 HTX UID
    * @param {String} [requestParameters.toAccount] - recipient account identifier for types 1–4
    * @returns {Promise<*>} - Poloniex response
+   * @example
+   * await polo.withdrawCurrencyV2({
+   *   coin: 'ETH',
+   *   amount: '1.50',
+   *   network: 'ETH',
+   *   address: '<recipient ETH address>'
+   * })
    */
   withdrawCurrencyV2(requestParameters) {
     return this.#requestAuth('POST', '/v2/wallets/withdraw', requestParameters)
