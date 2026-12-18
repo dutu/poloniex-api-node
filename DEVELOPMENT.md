@@ -1,43 +1,76 @@
 # Development
 
-Node.js runs the JavaScript in `src/` directly. No build step is required.
-From the repository root, install the locked dependencies with the npm bundled with Node.js 22, 24 or 26.
+Requires Node.js >=22.13.0 and npm. No build step is required.
+
+Install dependencies from the repository root:
 
     npm ci
 
+## Testing
+
 Tests use the native Node.js test runner and strict assertions.
 
-| Command | Tests |
+| Command | Scope | API credentials |
+| --- | --- | --- |
+| `npm test` | Offline unit tests | No |
+| `npm run test:integration:public` | Live public API | No |
+| `npm run test:integration:authenticated` | Live authenticated API | Yes |
+| `npm run test:integration` | All live integration tests | Yes |
+
+Use `npm test` for offline testing. Running `node --test` directly also
+discovers integration tests.
+
+## Live exchange integration tests
+
+Integration tests require internet access and connect directly to Poloniex.
+
+**All live integration tests are read-only.** No orders are placed,
+modified or cancelled. No transfers, withdrawals or other account changes
+are performed.
+
+### Public API
+
+No credentials required.
+
+| Category | Methods |
 | --- | --- |
-| `npm test` | Offline unit tests |
-| `npm run test:integration:public` | Live public REST and WebSocket tests |
-| `npm run test:integration:authenticated` | Live read-only account and WebSocket tests |
-| `npm run test:integration` | Both live suites |
+| Reference data | `getSymbols()`, `getCurrencies()`, `getTimestamp()` |
+| Market prices | `getPrices()`, `getMarkPrice()`, `getMarkPriceComponents()` |
+| Market data | `getOrderBook()`, `getCandles()`, `getTrades()`, `getTicker()` |
+| Margin | `getCollateralInfo()`, `getBorrowRatesInfo()` |
+| WebSocket | `newPublicWebSocket()` |
 
-CI runs the unit tests on Node.js 22, 24 and 26, the live public integration
-suite, and a packed-installation smoke test.
+The WebSocket test verifies connection establishment, subscription to
+the `symbols` channel, heartbeat response and connection closure.
 
-> **Note:** `npm run test:integration:authenticated` and
-> `npm run test:integration` run tests against the live exchange account.
+### Authenticated API
 
-The live-account REST tests call:
+Requires a **read-only API key** with both `apiKey` and `apiSecret`
+environment variables set. Tests fail if either variable is missing.
 
-- `getAccountsInfo()`
-- `getAccountsBalances()` for all accounts and one account
-- `getAccountsActivity()`
-- `getAccountsTransferRecords()`
-- `getFeeInfo()`
-- `getDepositAddresses()`
-- `getMarginAccountInfo()`
-- `getMarginBorrowStatus()`
-- `getMarginMaxSize()`
+| Category | Methods |
+| --- | --- |
+| Accounts | `getAccountsInfo()`, `getAccountsBalances()`, `getAccountsActivity()` |
+| Transfers | `getAccountsTransferRecords()` |
+| Fees | `getFeeInfo()` |
+| Wallets | `getDepositAddresses()` |
+| Margin | `getMarginAccountInfo()`, `getMarginBorrowStatus()`, `getMarginMaxSize()` |
+| WebSocket | `newAuthenticatedWebSocket()` |
 
-The live-account WebSocket test calls `newAuthenticatedWebSocket()`, then
-authenticates, subscribes to the `balances` channel, receives a pong, and
-closes the connection.
+Account balances are tested both for all accounts and for a single account.
 
-Integration tests require internet access. The public suite requires no
-credentials. The authenticated suite requires `apiKey` and `apiSecret` in the
-environment using a read-only API key. Both commands that include the
-authenticated suite fail if either variable is missing. Use `npm test` for
-offline runs because bare `node --test` also discovers live tests.
+The WebSocket test verifies connection establishment, authentication,
+subscription to the `balances` channel, heartbeat response and
+connection closure.
+
+Only the methods listed above are tested against the live exchange.
+
+## Continuous integration
+
+GitHub Actions runs:
+
+- Offline unit tests on Node.js 22, 24 and 26.
+- Live public API integration tests on Node.js 22.
+- Packed-installation smoke tests on Node.js 22.
+
+Authenticated integration tests are excluded from CI.
