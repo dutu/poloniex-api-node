@@ -58,16 +58,24 @@ export default class Poloniex {
     const status = typeof response?.status === 'number' ? response.status : undefined
     const authenticationFailure = status === 401 || status === 403
 
-    // Omit markup, payloads, and text that echoes request credentials.
-    const safeText = value => {
-      if (typeof value !== 'string' || /[\r\n<>{}\[\]=]|https?:\/\//i.test(value)) return undefined
-      if (/\b(?:authorization|api[-_ ]?key|signature|signTimestamp)\s*:/i.test(value)) return undefined
-      if (credentials.some(credential => credential && value.includes(credential))) return undefined
-      return value.trim().replace(/:+$/, '').trimEnd() || undefined
+    const safeString = (value) => {
+      if (typeof value !== 'string') return undefined
+      if (credentials.some((credential) => credential && value.includes(credential))) return undefined
+      if (/\b(?:authorization|api[-_ ]?key|signature|signTimestamp)\s*[:=]/i.test(value)) return undefined
+      return value
+    }
+    const safeCode = (value) => typeof value === 'number' ? value : safeString(value)
+
+    // Keep diagnostic prose and omit markup and recognizable request data.
+    const safeText = (value) => {
+      const text = safeString(value)?.trim().replace(/:+$/, '').trimEnd()
+      if (!text || /[\r\n]|<[/!a-z][^>]*>|\{\s*"/i.test(text)) return undefined
+      if (/https?:\/\/(?:[^/\s?#]*@|\S*[?#])/i.test(text)) return undefined
+      return text
     }
 
     const statusText = safeText(response?.statusText)
-    const summary = [status, statusText].filter(value => value !== undefined).join(' ')
+    const summary = [status, statusText].filter((value) => value !== undefined).join(' ')
     const responseMessage = authenticationFailure ? undefined : response?.data?.message
     const detail = safeText(response ? responseMessage : err?.message)
 
@@ -78,20 +86,16 @@ export default class Poloniex {
         message = detail
       } else if (statusText && lowerDetail.startsWith(statusText.toLowerCase() + ':')) {
         message = status === undefined ? detail : `${status} ${detail}`
-      } else if (![summary, statusText, status?.toString()].some(part => part?.toLowerCase() === lowerDetail)) {
+      } else if (![summary, statusText, status?.toString()].some((part) => part?.toLowerCase() === lowerDetail)) {
         message = summary + ': ' + detail
       }
     }
 
-    const exchangeCode = response?.data?.code
-    const code = (typeof exchangeCode === 'number' || typeof exchangeCode === 'string' ? exchangeCode : undefined)
-      ?? err?.code
-    const retryAfter = response?.headers?.get?.('retry-after')
     return Object.assign(new Error(message), {
-      code: typeof code === 'number' || typeof code === 'string' ? code : undefined,
+      code: safeCode(response?.data?.code) ?? safeCode(err?.code),
       status,
       statusText,
-      retryAfter: typeof retryAfter === 'string' ? retryAfter : undefined,
+      retryAfter: safeString(response?.headers?.get?.('retry-after')),
       method,
       path: path.split(/[?#]/, 1)[0]
     })

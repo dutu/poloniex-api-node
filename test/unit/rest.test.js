@@ -276,19 +276,20 @@ describe('REST request errors', function () {
 
   for (const [label, status, statusText, detail] of [
     ['private account details', 401, 'Unauthorized', () => 'Authentication failed for private account private-value'],
-    ['a signature', 400, 'Bad Request', config => `Rejected ${config.headers.signature}`],
+    ['private account details', 403, 'Forbidden', () => 'Access denied for private account private-value'],
+    ['a signature', 400, 'Bad Request', (config) => `Rejected ${config.headers.signature}`],
     ['configured credentials', 400, 'Bad Request', () => 'Invalid credentials for test-key and test-secret'],
     ['an authentication header', 400, 'Bad Request', () => 'Authorization: Bearer private-value'],
-    ['a request body', 400, 'Bad Request', config => `Rejected order ${config.data}`]
+    ['a request body', 400, 'Bad Request', (config) => `Rejected order ${config.data}`]
   ]) {
     it(`omits ${label} from the HTTP ${status} error`, async function () {
-      adapter.mock.mockImplementation(async config => {
+      adapter.mock.mockImplementation(async (config) => {
         throw new axios.AxiosError(`Request failed for ${config.headers.key}`, 'ERR_BAD_REQUEST', config,
           { privateAccount: 'private-value' }, {
             status, statusText, data: { code: 601, message: detail(config), privateAccount: 'private-value' }
           })
       })
-      await assert.rejects(polo.createOrder({ ...order, clientOrderId: 'private-value' }), error => {
+      await assert.rejects(polo.createOrder({ ...order, clientOrderId: 'private-value' }), (error) => {
         assert.equal(Object.getPrototypeOf(error), Error.prototype)
         assert.equal(error.message, `${status} ${statusText}`)
         assert.equal(error.code, 601)
@@ -304,6 +305,24 @@ describe('REST request errors', function () {
       })
     })
   }
+
+  it('reports the dynamic path of a failed authenticated request', async function () {
+    const message = 'Order [42] unavailable (state=closed). See https://api-docs.poloniex.com/spot/error-code'
+    adapter.mock.mockImplementation(async (config) => {
+      throw new axios.AxiosError('Request failed', 'ERR_BAD_REQUEST', config, undefined, {
+        status: 404,
+        statusText: 'Not Found',
+        data: { code: config.headers.key, message },
+        headers: { 'Retry-After': config.headers.signature }
+      })
+    })
+    await assert.rejects(polo.getOrderDetails({ id: '42' }), {
+      message: `404 Not Found: ${message}`, code: 'ERR_BAD_REQUEST', retryAfter: undefined,
+      status: 404, statusText: 'Not Found', method: 'GET', path: '/orders/42'
+    })
+    const { headers } = request('GET', '/orders/42')
+    checkHeaders(headers, `GET\n/orders/42\nsignTimestamp=${timestamp}`)
+  })
 })
 
 describe('v4 rate query migration', function () {

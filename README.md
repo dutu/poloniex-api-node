@@ -97,7 +97,7 @@ Failed REST requests reject with a standard JavaScript `Error` with its usual
 
 | Property | Type | Description |
 | --- | --- | --- |
-| `message` | string | HTTP status and safe exchange detail, or a safe transport error description |
+| `message` | string | HTTP status with exchange detail, or a transport error description |
 | `code` | number or string | Poloniex error code when supplied, otherwise the underlying request or network error code |
 | `status` | number | HTTP response status |
 | `statusText` | string | HTTP response status text when supplied |
@@ -107,8 +107,9 @@ Failed REST requests reject with a standard JavaScript `Error` with its usual
 
 `code` keeps its original type. Use `status` to check the HTTP status separately.
 Failures without an HTTP response have no HTTP status or retry metadata.
-HTTP 401 and 403 errors omit the response body message. Error objects contain
-only the fields above and the standard JavaScript error fields.
+Error message filtering is best-effort. Free-form messages can still contain
+sensitive data. HTTP 401 and 403 errors omit the response body message, and
+string codes and `Retry-After` values are screened for credential echoes.
 Errors raised locally, such as a missing required path parameter, have their
 usual validation message. Successful calls return the response data, including
 individual successes and failures within a batch. See the [official Poloniex error codes](https://api-docs.poloniex.com/spot/error-code).
