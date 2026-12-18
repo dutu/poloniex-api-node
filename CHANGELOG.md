@@ -6,7 +6,7 @@
 
 **Breaking change** — Requires Node.js 22.13.0 or later.
 
-**Breaking change** — Official CommonJS support has been removed. The package now ships native ESM only from `src/poloniex.js`, and the Babel CommonJS build has been removed. Use `import Poloniex from 'poloniex-api-node'`.
+**Breaking change** — Official CommonJS support has been removed. The package now ships native ESM only. Use `import Poloniex from 'poloniex-api-node'`.
 
 **Breaking change** — Removed REST rate-limit management, including `apiCallRates`, `apiCallRateLimits` and rate queries. Applications must manage their own request frequency. [Remove calls used only to query rates](README.md#rate-limits). Removing just `getApiCallRateInfo` would execute the request. A truthy value now causes a local rejection before signing or sending.
 
