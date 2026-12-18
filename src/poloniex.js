@@ -1,6 +1,6 @@
 /** @module poloniex-api-node */
 
-import { createHmac } from 'node:crypto'
+import { createHmac, createPrivateKey, KeyObject, sign } from 'node:crypto'
 import axios from 'axios'
 import Debug from 'debug'
 import { ForeverWebSocket } from 'forever-websocket'
@@ -12,7 +12,8 @@ const dbg_wsAuth = Debug('plx:ws:auth')
  * Creates a new Poloniex object
  * @class Poloniex
  * @param {String} [apiKey]
- * @param {String} [apiSecret]
+ * @param {String} [apiSecret] - HMAC-SHA256 secret
+ * @param {String|Buffer|KeyObject} [ed25519PrivateKey] - PEM or private KeyObject for Ed25519 REST signing
  * @param {Number} [recvWindow] - Maximum age in milliseconds for signed REST requests
  * @param {Number} [restTimeout] - Axios timeout in milliseconds for REST requests
  * @returns this
@@ -27,12 +28,26 @@ export default class Poloniex {
 
   #apiKey
   #apiSecret
+  #ed25519PrivateKey
   #recvWindow
   #restTimeout
 
-  constructor({ apiKey = '', apiSecret = '', recvWindow, restTimeout } = {}) {
+  constructor({ apiKey = '', apiSecret = '', ed25519PrivateKey, recvWindow, restTimeout } = {}) {
     this.#apiKey = apiKey
     this.#apiSecret = apiSecret
+    if (ed25519PrivateKey !== undefined) {
+      const message = 'ed25519PrivateKey must be an Ed25519 private key'
+      let key
+      try {
+        key = ed25519PrivateKey instanceof KeyObject ? ed25519PrivateKey : createPrivateKey(ed25519PrivateKey)
+      } catch {
+        throw new TypeError(message)
+      }
+      if (key.type !== 'private' || key.asymmetricKeyType !== 'ed25519') {
+        throw new TypeError(message)
+      }
+      this.#ed25519PrivateKey = key
+    }
     this.#recvWindow = recvWindow
     this.#restTimeout = restTimeout
   }
@@ -133,7 +148,7 @@ export default class Poloniex {
     const emptyBody = requiresBody && !hasBodyParameters ? '{}' : undefined
     const body = hasBodyParameters ? input : emptyBody
     const paramsSerializer = isGet ? { serialize: () => Poloniex.#serializeQuery(input) } : undefined
-    const headers = this.#getRequestHeaders(method, path, input, emptyBody)
+    const headers = this.#getRequestHeaders(method, path, input, emptyBody, this.#ed25519PrivateKey)
     return this.#sendRequest(method, path, params, body, headers, paramsSerializer)
   }
 
@@ -153,7 +168,7 @@ export default class Poloniex {
   }
 
   /* Generate signed request headers. */
-  #getRequestHeaders(method, path, input = {}, serializedBody) {
+  #getRequestHeaders(method, path, input = {}, serializedBody, ed25519PrivateKey) {
     const timestamp = Date.now()
     let requestString = `signTimestamp=${timestamp}`
     if (method === 'GET') {
@@ -167,11 +182,13 @@ export default class Poloniex {
     }
 
     const payload = `${method}\n${path}\n${requestString}`
-    const signature = createHmac('sha256', this.#apiSecret).update(payload).digest('base64')
+    const signature = ed25519PrivateKey
+      ? sign(null, Buffer.from(payload), ed25519PrivateKey).toString('base64')
+      : createHmac('sha256', this.#apiSecret).update(payload).digest('base64')
     return {
       'Content-Type': 'application/json',
       key: this.#apiKey,
-      signatureMethod: 'HmacSHA256',
+      signatureMethod: ed25519PrivateKey ? 'Ed25519' : 'HmacSHA256',
       signature,
       signTimestamp: timestamp
     }
@@ -651,7 +668,7 @@ export default class Poloniex {
     const method = 'POST'
     const path = '/orders/batch'
     const body = JSON.stringify(orders)
-    const headers = this.#getRequestHeaders(method, path, undefined, body)
+    const headers = this.#getRequestHeaders(method, path, undefined, body, this.#ed25519PrivateKey)
     return this.#sendRequest(method, path, {}, body, headers)
   }
 

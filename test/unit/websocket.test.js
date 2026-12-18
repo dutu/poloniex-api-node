@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { generateKeyPairSync } from 'node:crypto'
 import { EventEmitter, once } from 'node:events'
 import https from 'node:https'
 import { beforeEach, describe, it } from 'node:test'
@@ -144,9 +145,11 @@ describe('WebSocket initialization', function () {
     assert.equal(socket.terminate.mock.callCount(), 1)
   })
 
-  it('signs once per private connection and restores the default heartbeat after reconnect', async function (t) {
+  it('uses HMAC on private connections and restores the heartbeat even with an Ed25519 REST key', async function (t) {
     t.mock.timers.enable({ apis: ['Date', 'setInterval', 'setTimeout'], now: initialAuth.signTimestamp })
-    const polo = new Poloniex({ apiKey: 'test-key', apiSecret: 'test-secret' })
+    const polo = new Poloniex({
+      apiKey: 'test-key', apiSecret: 'test-secret', ed25519PrivateKey: generateKeyPairSync('ed25519').privateKey
+    })
     const ws = polo.newAuthenticatedWebSocket({
       automaticOpen: false, reconnect: { initialDelay: 100, randomizeDelay: false }
     })

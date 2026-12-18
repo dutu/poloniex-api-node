@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { createHmac } from 'node:crypto'
+import { createHmac, generateKeyPairSync, verify } from 'node:crypto'
 import { once } from 'node:events'
 import { createServer } from 'node:http'
 import { afterEach, beforeEach, describe, it } from 'node:test'
@@ -335,6 +335,65 @@ describe('Authenticated REST', function () {
     adapter.mock.mockImplementation(async () => ({ status: 200, data }))
     assert.equal(await polo.getAccountsInfo(), data)
     request('GET', '/accounts')
+  })
+})
+
+describe('Ed25519 REST authentication', function () {
+  const { privateKey, publicKey } = generateKeyPairSync('ed25519')
+  const pem = privateKey.export({ type: 'pkcs8', format: 'pem' })
+
+  function checkSignature(headers, payload) {
+    assert.equal(headers.key, 'ed25519-api-key')
+    assert.equal(headers.signatureMethod, 'Ed25519')
+    assert.equal(headers.signTimestamp, String(timestamp))
+    const signature = Buffer.from(headers.signature, 'base64')
+    assert.equal(signature.length, 64)
+    assert.equal(headers.signature, signature.toString('base64'))
+    assert.ok(verify(null, Buffer.from(payload), publicKey, signature))
+  }
+
+  it('signs the encoded GET query with a PEM private key', async function () {
+    const client = new Poloniex({ apiKey: 'ed25519-api-key', ed25519PrivateKey: pem, recvWindow: 1500 })
+    const options = { symbols: 'BTC_USDT,ETH_USDT', limit: 5 }
+    assert.deepEqual(await client.getTradesHistory(options), { id: '42' })
+
+    const { headers, params, paramsSerializer } = request('GET', '/trades')
+    assert.deepEqual(params, options)
+    assert.equal(paramsSerializer.serialize(params), 'limit=5&symbols=BTC_USDT%2CETH_USDT')
+    assert.equal(headers.get('recvWindow'), '1500')
+    checkSignature(headers, `GET\n/trades\nlimit=5&signTimestamp=${timestamp}&symbols=BTC_USDT%2CETH_USDT`)
+  })
+
+  it('signs the JSON body with a private KeyObject', async function () {
+    const client = new Poloniex({ apiKey: 'ed25519-api-key', ed25519PrivateKey: privateKey })
+    await client.createOrder(order)
+
+    const { data, headers, params } = request('POST', '/orders')
+    assert.deepEqual(params, {})
+    assert.equal(data, JSON.stringify(order))
+    checkSignature(headers, `POST\n/orders\nrequestBody=${data}&signTimestamp=${timestamp}`)
+  })
+
+  it('signs the batch JSON array with a PEM buffer', async function () {
+    const client = new Poloniex({ apiKey: 'ed25519-api-key', ed25519PrivateKey: Buffer.from(pem) })
+    const orders = [order, { ...order, side: 'BUY' }]
+    await client.createBatchOrders({ orders })
+
+    const { data, headers, params } = request('POST', '/orders/batch')
+    assert.deepEqual(params, {})
+    assert.equal(data, JSON.stringify(orders))
+    checkSignature(headers, `POST\n/orders/batch\nrequestBody=${data}&signTimestamp=${timestamp}`)
+  })
+
+  it('rejects invalid key material, public keys, and other key algorithms', function () {
+    const otherPrivateKey = generateKeyPairSync('x25519').privateKey
+    for (const ed25519PrivateKey of ['invalid PEM', publicKey, otherPrivateKey]) {
+      assert.throws(() => new Poloniex({ ed25519PrivateKey }), {
+        name: 'TypeError',
+        message: 'ed25519PrivateKey must be an Ed25519 private key'
+      })
+    }
+    assert.equal(adapter.mock.callCount(), 0)
   })
 })
 

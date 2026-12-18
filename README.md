@@ -51,9 +51,10 @@ const poloniex = new Poloniex()
 
 ## Constructor
 
-* `new Poloniex({ apiKey, apiSecret, recvWindow, restTimeout })`
+* `new Poloniex({ apiKey, apiSecret, ed25519PrivateKey, recvWindow, restTimeout })`
 
-Supply `apiKey` and `apiSecret` to access private Poloniex API methods. Both are optional for public endpoints.
+Supply `apiKey` and `apiSecret` for the default HMAC-SHA256 authentication on
+private REST and WebSocket requests. Public endpoints require no credentials.
 
 `recvWindow` optionally sets the maximum age in milliseconds that Poloniex will
 accept for a signed REST request. The client sends it as a header on authenticated
@@ -76,6 +77,28 @@ const poloniex = new Poloniex({
   restTimeout: 5000
 })
 ```
+
+### Ed25519 REST authentication
+
+Register the Ed25519 public key with your Poloniex API key and supply the matching
+private key as `ed25519PrivateKey`. This option accepts a PKCS#8 PEM string or
+buffer, or a Node.js private `KeyObject`. The client validates the key when
+constructed and uses it to sign private REST requests. [Poloniex REST authentication](https://api-docs.poloniex.com/spot/api/#authentication)
+
+```js
+import { readFileSync } from 'node:fs'
+import Poloniex from 'poloniex-api-node'
+
+const poloniex = new Poloniex({
+  apiKey: process.env.POLONIEX_ED25519_API_KEY,
+  ed25519PrivateKey: readFileSync(process.env.POLONIEX_ED25519_KEY_FILE)
+})
+
+const balances = await poloniex.getAccountsBalances()
+```
+
+Use an HMAC API key and secret in a separate client for private WebSocket
+connections when your REST client uses an Ed25519 API key.
 
 ## REST API
 

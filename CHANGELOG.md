@@ -30,6 +30,8 @@
 
 **Spot REST** — Added optional [constructor settings](README.md#constructor) for the maximum age of signed requests (`recvWindow`) and the HTTP transport timeout for all REST requests (`restTimeout`).
 
+**Spot REST** — Added [Ed25519 signing](README.md#ed25519-rest-authentication) for private REST requests through the `ed25519PrivateKey` constructor option. HMAC-SHA256 is the default.
+
 **Development** — The repository now uses npm with `package-lock.json` instead of Yarn PnP. Install dependencies with `npm ci` and run the JavaScript in `src/` directly; there is no build step.
 
 ## Earlier releases
