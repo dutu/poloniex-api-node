@@ -8,6 +8,7 @@ poloniex-api-node
 ### Contents
 * [Changelog](#changelog)
 * [Install](#install)
+* [Development](#development)
 * [Usage](#usage)
 	* [Constructor](#constructor)
 	* [REST API](#rest-api)
@@ -27,7 +28,23 @@ Module supporting the legacy API has been moved to [branch legacy_API](https://g
 
 # Install
 
+Requires Node.js 22.13.0 or later.
+
     npm install --save poloniex-api-node
+
+# Development
+
+Use the npm bundled with Node.js 22, 24 or 26. From the repository root, install the locked dependencies and build the CommonJS export.
+
+    npm ci
+    npm run build
+
+Run the offline package and rate-limit checks on Node.js 22 or 24. On Node.js 26, Mocha 10's CLI fails to load `yargs` before tests start.
+
+    npm run test:cjs -- --grep 'package\.json|API call rate info|should return api calls info'
+    npm run test:esm -- --grep 'API call rate info|should return api calls info'
+
+**Warning** — Unfiltered `npm test` runs live REST and WebSocket tests. Authenticated tests use `apiKey` and `apiSecret` and can submit real orders.
 
 # Usage
 

@@ -1,6 +1,6 @@
 {
   "name": "poloniex-api-node",
-  "version": "3.1.3",
+  "version": "4.0.0-dev0",
   "description": "Simple node.js wrapper for Poloniex REST and WebSocket API.",
   "type": "module",
   "main": "./dist/cjs/poloniex.cjs",
@@ -12,12 +12,12 @@
     }
   },
   "engines": {
-    "node": "19.x"
+    "node": ">=22.13.0"
   },
   "scripts": {
     "test:cjs": "mocha --config .mocharc.cjs.json",
     "test:esm": "mocha --config .mocharc.esm.json",
-    "test": "yarn test:cjs && yarn test:esm",
+    "test": "npm run test:cjs && npm run test:esm",
     "build": "babel lib --out-dir dist/cjs --extensions '.mjs' --out-file-extension '.cjs' --source-maps"
   },
   "files": [
@@ -43,7 +43,6 @@
     "url": "https://github.com/dutu/poloniex-api-node/issues"
   },
   "homepage": "https://github.com/dutu/poloniex-api-node",
-  "packageManager": "yarn@3.6.1",
   "dependencies": {
     "axios": "^1.4.0",
     "crypto-js": "^4.1.1",
