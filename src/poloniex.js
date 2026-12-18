@@ -5,7 +5,6 @@ import axios from 'axios'
 import Debug from 'debug'
 import { ForeverWebSocket } from 'forever-websocket'
 
-const dbg_rest = Debug('plx:rest')
 const dbg_wsPub = Debug('plx:ws:pub')
 const dbg_wsAuth = Debug('plx:ws:auth')
 
