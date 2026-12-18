@@ -143,7 +143,6 @@ describe('Authenticated REST', function () {
     ['createNewCurrencyAddress', 'POST', '/wallets/address', { currency: 'ETH' }],
     ['withdrawCurrency', 'POST', '/wallets/withdraw', { currency: 'ETH', amount: '1', address: 'test' }],
     ['createOrder', 'POST', '/orders', { ...order, clientOrderId: 'café-東京' }],
-    ['createBatchOrders', 'POST', '/orders/batch', { orders: [order, { ...order, side: 'BUY' }] }],
     ['replaceOrder', 'PUT', '/orders/42', { id: '42', ...changes }, changes],
     ['cancelOrder', 'DELETE', '/orders/42', { id: '42' }, {}],
     ['cancelBatchOrders', 'DELETE', '/orders/cancelByIds', { orderIds: ['42', '43'] }],
@@ -169,6 +168,48 @@ describe('Authenticated REST', function () {
       checkHeaders(config.headers, `${method}\n${path}\n${prefix}signTimestamp=${timestamp}`, signatures[name])
     })
   }
+
+  it('signs and sends only the orders array without changing the supplied options', async function () {
+    const orders = Object.freeze([
+      Object.freeze({ ...order }),
+      Object.freeze({ ...order, side: 'BUY', clientOrderId: 'buy-42' })
+    ])
+    const options = Object.freeze({ orders, getApiCallRateInfo: false })
+    await polo.createBatchOrders(options)
+
+    const { data, headers, params } = request('POST', '/orders/batch')
+    assert.deepEqual(params, {})
+    assert.equal(data, JSON.stringify(orders))
+    assert.deepEqual(JSON.parse(data), orders)
+    checkHeaders(headers, `POST\n/orders/batch\nrequestBody=${data}&signTimestamp=${timestamp}`)
+  })
+
+  it('uses the same serialization for the batch body and signature', async function (t) {
+    const toJSON = t.mock.fn(() => ({ ...order, clientOrderId: String(toJSON.mock.callCount()) }))
+    await polo.createBatchOrders({ orders: [{ toJSON }] })
+
+    const { data, headers } = request('POST', '/orders/batch')
+    assert.equal(toJSON.mock.callCount(), 1)
+    checkHeaders(headers, `POST\n/orders/batch\nrequestBody=${data}&signTimestamp=${timestamp}`)
+  })
+
+  it('signs and sends an empty orders array for Poloniex to validate', async function () {
+    await polo.createBatchOrders({ orders: [] })
+
+    const { data, headers } = request('POST', '/orders/batch')
+    assert.equal(data, '[]')
+    checkHeaders(headers, `POST\n/orders/batch\nrequestBody=[]&signTimestamp=${timestamp}`)
+  })
+
+  it('rejects a truthy rate query before reading orders, signing or dispatching', async function () {
+    const options = Object.create({ getApiCallRateInfo: 'yes' })
+    Object.defineProperty(options, 'orders', { get: () => assert.fail('Unexpected orders access') })
+    const result = polo.createBatchOrders(options)
+    assert.ok(result instanceof Promise)
+    await assert.rejects(result, /getApiCallRateInfo was removed in version 4/)
+    assert.equal(Date.now.mock.callCount(), 0)
+    assert.equal(adapter.mock.callCount(), 0)
+  })
 
   it('returns a successful batch response with both accepted and rejected orders', async function () {
     const data = [{ id: '42', code: 200 }, { code: 21709, message: 'Insufficient balance' }]

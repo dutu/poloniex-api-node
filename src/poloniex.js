@@ -33,11 +33,14 @@ export default class Poloniex {
   }
 
   /* Check the original options before omitting path parameters or signing. */
-  static #prepareParameters(input = {}, pathKey, requiredPathParameter) {
+  static #rejectRateQuery(input) {
     if (input?.getApiCallRateInfo) {
       throw new Error('getApiCallRateInfo was removed in version 4. Remove the entire rate query.')
     }
+  }
 
+  static #prepareParameters(input = {}, pathKey, requiredPathParameter) {
+    Poloniex.#rejectRateQuery(input)
     if (requiredPathParameter) {
       const value = input?.[requiredPathParameter]
       if (value === undefined || value === null || (typeof value === 'string' && value.trim() === '')) {
@@ -137,7 +140,7 @@ export default class Poloniex {
   }
 
   /* Generate signed request headers. */
-  #getRequestHeaders(method, path, input = {}) {
+  #getRequestHeaders(method, path, input = {}, serializedBody) {
     const timestamp = Date.now()
     let requestString = `signTimestamp=${timestamp}`
     if (method === 'GET') {
@@ -146,8 +149,8 @@ export default class Poloniex {
         values.push(`${key}=${encodeURIComponent(value)}`)
       }
       requestString = values.sort().join('&')
-    } else if (Object.keys(input).length > 0) {
-      requestString = `requestBody=${JSON.stringify(input)}&${requestString}`
+    } else if (serializedBody !== undefined || Object.keys(input).length > 0) {
+      requestString = `requestBody=${serializedBody ?? JSON.stringify(input)}&${requestString}`
     }
 
     const payload = `${method}\n${path}\n${requestString}`
@@ -550,7 +553,7 @@ export default class Poloniex {
   }
 
   /**
-   * Create multiple orders via a single request.
+   * Create multiple orders via a single request. Poloniex validates the batch.
    *
    * @param {Object} requestParameters
    * @param {Array<{
@@ -563,11 +566,24 @@ export default class Poloniex {
    *    quantity: String,
    *    amount: String,
    *    clientOrderId: String
-   * }>} requestParameters.orders - array of json objects with order details
+   * }>} requestParameters.orders - array of order objects sent as the JSON request body
    * @returns {Promise<*>} - Poloniex response
+   * @example
+   * await polo.createBatchOrders({
+   *   orders: [
+   *     { symbol: 'BTC_USDT', side: 'BUY', type: 'LIMIT', price: '59000', quantity: '0.01' },
+   *     { symbol: 'BTC_USDT', side: 'SELL', type: 'LIMIT', price: '61000', quantity: '0.01' }
+   *   ]
+   * })
    */
-  createBatchOrders(requestParameters) {
-    return this.#requestAuth('POST', '/orders/batch', requestParameters)
+  async createBatchOrders(requestParameters) {
+    Poloniex.#rejectRateQuery(requestParameters)
+    const orders = requestParameters?.orders
+    const method = 'POST'
+    const path = '/orders/batch'
+    const body = JSON.stringify(orders)
+    const headers = this.#getRequestHeaders(method, path, undefined, body)
+    return this.#sendRequest(method, path, {}, body, headers)
   }
 
   /**
