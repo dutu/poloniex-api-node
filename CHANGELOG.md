@@ -4,11 +4,21 @@
 
 ## v4.0.0 (unreleased)
 
-**Breaking change** — Official CommonJS support has been removed. The package now ships native ESM only. Use `import Poloniex from 'poloniex-api-node'`.
+**Breaking change** — Requires Node.js 22.13.0 or later.
+
+**Breaking change** — Official CommonJS support has been removed. The package now ships native ESM only from `src/poloniex.js`, and the Babel CommonJS build has been removed. Use `import Poloniex from 'poloniex-api-node'`.
 
 **Breaking change** — Removed REST rate-limit management, including `apiCallRates`, `apiCallRateLimits` and rate queries. Applications must manage their own request frequency. [Remove calls used only to query rates](README.md#rate-limits). Removing just `getApiCallRateInfo` would execute the request. A truthy value now causes a local rejection before signing or sending.
 
+**Breaking change** — Required path parameters are now validated before signing or dispatching requests. Missing, `null`, empty-string, or whitespace-only values reject with `Missing required parameter: <name>`. This applies to `symbol` in `getMarkPriceComponents`, `getOrderBook`, `getCandles`, and `getTrades`, and to `id` in `replaceOrder`, `getOrderDetails`, `cancelOrder`, `replaceSmartOrder`, `getSmartOrderDetails`, `cancelSmartOrder`, and `getOrderTrades`.
+
+**WebSocket changes** — Connection options are now forwarded to `forever-websocket`; the wrapper still selects the Poloniex endpoint and ignores `createWebSocket`, `createConnection`, and `followRedirects`. The default `{"event":"ping"}` heartbeat now runs every 20 seconds instead of 30, and `ping: null` disables it. Debug logging now records connection lifecycle events only and no longer wraps `send()` or logs message payloads.
+
+**Fix** — `getSmartOrderDetails` now signs and sends `GET /smartorders/{id}` instead of `GET /orders/{id}`.
+
 **Fix** — Authenticated GET requests now transmit the same sorted, URI-encoded query string that is signed (axios previously encoded spaces as `+` and left `,` unescaped), and DELETE/POST/PUT requests without parameters no longer send an empty `{}` body. Signed payloads are unchanged.
+
+**Development** — The repository now uses npm with `package-lock.json` instead of Yarn PnP. Install dependencies with `npm ci` and run the JavaScript in `src/` directly; there is no build step.
 
 ## Earlier releases
 
