@@ -8,7 +8,7 @@ poloniex-api-node
 ### Contents
 * [Changelog](#changelog)
 * [Install](#install)
-* [Development](#development)
+* [Development](DEVELOPMENT.md)
 * [Usage](#usage)
 	* [Constructor](#constructor)
 	* [REST API](#rest-api)
@@ -221,31 +221,6 @@ ws.on('message', data => {
   }
 })
 ```
-
-# Development
-
-Node.js runs the JavaScript in `src/` directly. No build step is required.
-From the repository root, install the locked dependencies with the npm bundled with Node.js 22, 24 or 26.
-
-    npm ci
-
-Tests use the native Node.js test runner and strict assertions.
-
-| Command | Tests |
-| --- | --- |
-| `npm test` | Offline unit tests |
-| `npm run test:integration:public` | Live public REST and WebSocket tests |
-| `npm run test:integration:authenticated` | Live read-only account and WebSocket tests |
-| `npm run test:integration` | Both live suites |
-
-CI runs the unit tests on Node.js 22, 24 and 26, the live public integration
-suite, and a packed-installation smoke test.
-
-Integration tests require internet access. Only the authenticated suite requires
-credentials. Set `apiKey` and `apiSecret` in the environment using a read-only
-API key. Both commands that include this suite fail if either variable is missing.
-Use `npm test` for offline runs because bare `node --test` also discovers live tests.
-
 
 # Contributors
 
