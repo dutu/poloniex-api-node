@@ -1,5 +1,0 @@
-{
-  "spec": "test/**/*.{test,spec}.js",
-  "timeout": 60000,
-  "exit": true
-}

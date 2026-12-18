@@ -52,11 +52,19 @@ From the repository root, install the locked dependencies with the npm bundled w
 
     npm ci
 
-Run the offline package and rate-limit checks on Node.js 22 or 24. On Node.js 26, Mocha 10's CLI fails to load `yargs` before tests start.
+Tests use the native Node.js test runner and strict assertions.
 
-    npm test -- --grep 'Package export|API call rate info|should return api calls info'
+| Command | Tests |
+| --- | --- |
+| `npm test` | Offline unit tests (also run in CI) |
+| `npm run test:integration:public` | Live public REST and WebSocket tests |
+| `npm run test:integration:authenticated` | Live read-only account and WebSocket tests |
+| `npm run test:integration` | Both live suites |
 
-**Warning** — Unfiltered `npm test` runs live REST and WebSocket tests. Authenticated tests use `apiKey` and `apiSecret` and can submit real orders.
+Integration tests require internet access. Only the authenticated suite requires
+credentials. Set `apiKey` and `apiSecret` in the environment using a read-only
+API key. Both commands that include this suite fail if either variable is missing.
+Use `npm test` for offline runs because bare `node --test` also discovers live tests.
 
 # Usage
 

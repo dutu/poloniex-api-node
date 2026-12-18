@@ -8,7 +8,10 @@
     "node": ">=22.13.0"
   },
   "scripts": {
-    "test": "mocha"
+    "test": "node --test \"test/unit/*.test.js\"",
+    "test:integration:public": "node --test --test-timeout=60000 \"test/integration/public/*.test.js\"",
+    "test:integration:authenticated": "node --test --test-timeout=60000 \"test/integration/authenticated/*.test.js\"",
+    "test:integration": "node --test --test-timeout=60000 \"test/integration/*/*.test.js\""
   },
   "files": [
     "src/"
@@ -37,9 +40,5 @@
     "crypto-js": "^4.1.1",
     "debug": "^4.3.4",
     "forever-websocket": "^0.4.1"
-  },
-  "devDependencies": {
-    "chai": "^4.3.7",
-    "mocha": "^10.2.0"
   }
 }
