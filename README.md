@@ -20,10 +20,12 @@ poloniex-api-node
 
 See detailed [GitHub Releases](https://github.com/dutu/poloniex-api-node/releases)
 
-## Breaking change in v4.0.0 (unreleased)
+## Breaking changes in v4.0.0 (unreleased)
 
 Version 4 ships as ES modules (ESM) only and drops official CommonJS support.
 Existing default imports from `poloniex-api-node` continue to work.
+
+Version 4 removes REST rate-limit management. See [Rate limits](#rate-limits) before migrating calls that queried request rates.
 
 ## Breaking changes introduced in version 3.0.0
 
@@ -82,35 +84,15 @@ const poloniex = new Poloniex({ apiKey: 'myKey', apiSecret: 'mySecret' })
 
 ## REST API
 
-### Properties
-* `apiCallRateLimits` - API call rate limits for endpoints sets (resource-intensive and non-resource-intensive private and public endpoints)
+### Rate limits
 
-	Example output:
-	```javascript
-  {
-    riPub: 10,
-    nriPub: 200,
-    nriPriv: 50,
-    riPriv: 10
-  }
-  ```
+This library does not implement rate limiting, request throttling or automatic retries. Applications are responsible for managing request frequency according to the [Poloniex API rate limits](https://api-docs.poloniex.com/spot/api/#rate-limits) applicable to their account and IP address.
 
-* `apiCallRates` - Current call rate for resource-intensive and non-resource-intensive private and public API calls
-
-	Example output:
-	```javascript
-  {
-    riPub: 8,
-    nriPub: 100,
-    nriPriv: 5,
-    riPriv: 7
-  }
-  ```
-See https://docs.poloniex.com/#rate-limits.
+**Migrating from v3** — Remove entire calls that only queried rate information. Removing just `getApiCallRateInfo` would submit the actual request, including any order, cancellation or withdrawal. In v4, a truthy value rejects the Promise locally before signing or sending the request.
 
 ### Methods
 
-All methods accept one object parameter, which is used to pass all request parameters for the API call.
+Pass request parameters in a single object. Methods that need no parameters can be called without arguments.
 
 [Official Poloniex API documentation](https://docs.poloniex.com/) lists all valid **Request Parameters** for API calls. 
 When a **Request Parameter** needs to be included, a property with the exact same name needs to be added to the object parameter.
@@ -127,22 +109,6 @@ let poloniex = new Poloniex({ apiKey: 'myKey', apiSecret: 'mySecret' })
 const tradesHistory = poloniex.getTradesHistory({ limit: 1000, symbols: 'BTC_USDT' })
   .then((result) => console.log(result))
   .catch((err) => console.log(err))
-```
-
-An optional property `getApiCallRateInfo` can be specified. When set to `true` the corresponding API call is not sent to the exchange, instead the current API call rate is returned. See [rate limits](https://docs.poloniex.com/#rate-limits).
-
-Example:
-
-```js
-const callRateInfo = poloniex.getTradesHistory({ limit: 1000, symbols: 'BTC_USDT', getApiCallRateInfo: true })
-```
-Example output: 
-```javascript
-[
- 'riPriv', // id of the API endpoind set (can be 'riPub', 'nriPub', 'riPriv' or 'nriPriv')  
- 2,        // current API call rate
- 10        // API call rate limit
-]
 ```
 
 ### Public API Methods

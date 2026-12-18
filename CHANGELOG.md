@@ -6,6 +6,8 @@
 
 **Breaking change** — Official CommonJS support has been removed. The package now ships native ESM only. Use `import Poloniex from 'poloniex-api-node'`.
 
+**Breaking change** — Removed REST rate-limit management, including `apiCallRates`, `apiCallRateLimits` and rate queries. Applications must manage their own request frequency. [Remove calls used only to query rates](README.md#rate-limits). Removing just `getApiCallRateInfo` would execute the request. A truthy value now causes a local rejection before signing or sending.
+
 ## Earlier releases
 
 Changes for v3 are maintained under [GitHub releases](https://github.com/dutu/poloniex-api-node/releases).

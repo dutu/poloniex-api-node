@@ -1,3 +1,5 @@
+/** @module poloniex-api-node */
+
 import axios from 'axios'
 import CryptoJS from 'crypto-js'
 import Debug from 'debug'
@@ -15,94 +17,12 @@ const dbg_wsAuth = Debug('plx:ws:auth')
  * @returns this
  */
 export default class Poloniex {
-  // API endpoints
+  /* API endpoints */
   static #baseUrl = {
     rest: 'https://api.poloniex.com',
     wsPrivate: 'wss://ws.poloniex.com/ws/private',
     wsPublic: 'wss://ws.poloniex.com/ws/public',
   }
-
-  // API endpoints sets (for rate limits)
-  #apiRateLimitsEndpointsSets = {
-    // non-resource intensive private endpoints
-    nriPriv: [
-      'GET/accounts',
-      'GET/accounts/balances',
-      'GET/accounts/{id}/balances',
-      'POST/accounts/transfer',
-      'GET/accounts/transfer/{id}',
-      'GET/subaccounts',
-      'GET/subaccounts/{id}/balances',
-      'GET/subaccounts/transfer/{id}',
-      'GET/margin/accountMargin',
-      'GET/margin/borrowStatus',
-      'GET/margin/maxSize',
-      'POST/orders',
-      'GET/orders/{id}',
-      'DELETE/orders/{id}',
-      'GET/orders/{id}/trades',
-      'POST/orders/killSwitch',
-      'GET/orders/killSwitchStatus',
-      'POST/smartorders',
-      'GET/smartorders/{id}',
-      'DELETE/smartorders/{id}',
-    ],
-    // resource intensive private endpoints
-    riPriv: [
-      'GET/accounts/transfer',
-      'GET/accounts/activity',
-      'GET/subaccounts/balances',
-      'GET/subaccounts/transfer',
-      'POST/subaccounts/transfer',
-      'GET/feeinfo',
-      'GET/wallets/addresses',
-      'GET/wallets/addresses/{currency}',
-      'POST/wallets/address',
-      'POST/wallets/withdraw',
-      'GET/wallets/activity',
-      'GET/orders',
-      'POST/orders/batch',
-      'PUT/orders',
-      'DELETE/orders/cancelByIds',
-      'DELETE/orders',
-      'GET/orders/history',
-      'GET/smartorders',
-      'PUT/smartorders',
-      'DELETE/smartorders/cancelByIds',
-      'DELETE/smartorders',
-      'GET/smartorders/history',
-      'GET/trades',
-    ],
-    // non-resource intensive public endpoints
-    nriPub: [
-      "GET/markets/{symbol}",
-      "GET/markets/price",
-      "GET/markets/{symbol}/price",
-      "GET/markets/markPrice",
-      "GET/markets/{symbol}/markPrice",
-      "GET/markets/{symbol}/markPriceComponents",
-      "GET/markets/{symbol}/orderBook",
-      "GET/markets/{symbol}/candles",
-      "GET/timestamp",
-      "GET/markets/collateralInfo",
-      "GET/markets/{currency}/collateralInfo",
-      "GET/markets/borrowRatesInfo"
-    ],
-    // resource intensive public endpoints
-    riPub: [
-      "GET/markets",
-      "GET/markets/{symbol}/trades",
-      "GET/markets/ticker24h",
-      "GET/markets/{symbol}/ticker24h",
-      "GET/currencies",
-      "GET/currencies/{currency}"
-    ]
-  }
-
-  // API rate limits for endpoints sets
-  #apiRateLimits = { riPub: 10, nriPub: 200, nriPriv: 50, riPriv: 10 }
-  // timestamps of all API calls 
-  #apiCallTimeStamps = {}
 
   #apiKey
   #apiSecret
@@ -110,77 +30,20 @@ export default class Poloniex {
   constructor({ apiKey = '', apiSecret = '' } = {}) {
     this.#apiKey = apiKey
     this.#apiSecret = apiSecret
-
-    // makes the regexp sets from endpoint sets
-    const makeRegexp = function makeRegexp(set) {
-      return set.map((item) => {
-        const regex = item.replace(/{([a-zA-Z0-9_]+)}/g, "[a-zA-Z0-9_]+");
-        return new RegExp("^" + regex + "$");
-      })
-    }
-
-    //convert endpoint sets to regexp sets
-    for (const k of Object.keys(this.#apiRateLimitsEndpointsSets)) {
-      this.#apiRateLimitsEndpointsSets[k] = makeRegexp(this.#apiRateLimitsEndpointsSets[k])
-    }
-
-    // define setters and getters which are storing API calls timestamps in appropriate arrays
-    for (const key of Object.keys(this.apiCallRates)) {
-      this.#apiCallTimeStamps[key] = []
-      Object.defineProperty(this.apiCallRates, key, {
-        get: () => {
-          this.#removeExpiredTimestamps(key)
-          return this.#apiCallTimeStamps[key].length
-        },
-        set: (value) => {
-          this.#removeExpiredTimestamps(key)
-          const n = value - this.#apiCallTimeStamps[key].length
-          if (n > 0) {
-            // add n elements to the array, with value Date.now()
-            this.#apiCallTimeStamps[key] = [...this.#apiCallTimeStamps[key], ...Array(n).fill(Date.now())]
-          } else {
-            // remove -n elements from the array
-            this.#apiCallTimeStamps[key].splice(0, -n)
-          }
-        }
-      })
-    }
   }
 
-  // remove timestamps older than one second from API call timestamp array
-  #removeExpiredTimestamps(key) {
-    const timestampsArray = this.#apiCallTimeStamps[key]
-    const now = Date.now()
-    const oneMinuteAgo = now - 1000
-    let index = 0
-    while (index < timestampsArray.length && timestampsArray[index] <= oneMinuteAgo) {
-      index += 1
+  /* Check the original options before omitting path parameters or signing. */
+  static #prepareParameters(input = {}, pathKey) {
+    if (input.getApiCallRateInfo) {
+      throw new Error('getApiCallRateInfo was removed in version 4. Remove the entire rate query.')
     }
 
-    timestampsArray.splice(0, index)
-  }
-
-  // Classifies the API call based on endpoint sets, returns the set name
-  #classifyApiCall(method, path) {
-    const endpoint = method + path
-    for (const [setName, set] of Object.entries(this.#apiRateLimitsEndpointsSets)) {
-      for (let j = 0; j < set.length; j += 1)
-        if (set[j].test(endpoint)) {
-          return setName
-        }
-    }
-  }
-
-// Copies all keys from src object to a destination object, except excludeKeys. It returns the destination object.
-  static #cloneObjectExceptKeys(src = {}, excludeKeys = []) {
-    const cloned = {}
-    for (const key in src) {
-      if (!excludeKeys.includes(key)) {
-        cloned[key] = src[key]
-      }
-    }
-
-    return cloned
+    // A null pathKey marks endpoints that take no query or body parameters.
+    if (pathKey === null) return {}
+    if (!pathKey && !Object.hasOwn(input, 'getApiCallRateInfo')) return input
+    const { getApiCallRateInfo, ...params } = input
+    if (pathKey) delete params[pathKey]
+    return params
   }
 
   #customErrorMessage(err) {
@@ -200,38 +63,35 @@ export default class Poloniex {
     return { message, code }
   }
 
-  /**
-   * Makes a request to a public API endpoint (no authentication is necessary)
-   * 
-   * @private
-   * @param method
-   * @param path
-   * @param params
-   * @param body
-   * @param getApiCallRateInfo
-   * @returns {Promise<*>|["riPub"|"nriPub"|"riPriv"|"nriPriv",number, number]} - returns either Poloniex result or API call rate information
-   */
-  #requestPub(method, path, params, body, getApiCallRateInfo) {
-    if (getApiCallRateInfo) {
-      const key = this.#classifyApiCall(method, path)
-      return [key, this.apiCallRates[key], this.apiCallRateLimits[key]]
-    }
-
-    return new Promise((resolve, reject) => {
-      const url = Poloniex.#baseUrl.rest + path
-      axios({ method, url, params, data: body })
-        .then((res) => resolve (res.data))
-        .then((res) => resolve (res.data))
-        .catch((err) => {
-          const errData = this.#customErrorMessage(err)
-          const error = new Error(errData.message)
-          error.code = errData.code
-          reject(error)
-        })
-    })
+  /* Public endpoints always use GET. */
+  async #requestPub(path, requestParameters, pathKey) {
+    const params = Poloniex.#prepareParameters(requestParameters, pathKey)
+    return this.#sendRequest('GET', path, params)
   }
 
-  // Generates signed request headers
+  /* Sign the same query or body that Axios will send. */
+  async #requestAuth(method, path, requestParameters, pathKey) {
+    const input = Poloniex.#prepareParameters(requestParameters, pathKey)
+    const params = method === 'GET' ? input : {}
+    const body = method === 'GET' ? undefined : input
+    const headers = Poloniex.#getRequestHeaders(method, path, params, body, this.#apiKey, this.#apiSecret)
+    return this.#sendRequest(method, path, params, body, headers)
+  }
+
+  async #sendRequest(method, path, params, data, headers) {
+    const url = Poloniex.#baseUrl.rest + path
+    try {
+      const response = await axios({ method, url, headers, params, data })
+      return response.data
+    } catch (err) {
+      const { message, code } = this.#customErrorMessage(err)
+      const error = new Error(message)
+      error.code = code
+      throw error
+    }
+  }
+
+  /* Generate signed request headers. */
   static #getRequestHeaders(method, path, params, body, apiKey, apiSecret) {
     const timestamp = Date.now()
     // Composes the parameters string: the timestamp parameter and the list of parameters, sorted by ASCII order and delimited by &. All parameters are URL/UTF-8 encoded (i.e. space is encoded as "%20").
@@ -264,7 +124,7 @@ export default class Poloniex {
       requestString = composeParamString(params, timestamp)
     }
 
-    const signature = sign(method, path, requestString, apiSecret, timestamp)
+    const signature = sign(method, path, requestString, apiSecret)
     return {
       "Content-Type": "application/json",
       "key": apiKey,
@@ -275,71 +135,15 @@ export default class Poloniex {
   }
 
   /**
-   * Makes a request to an authenticated API endpoint (API signature is required)
-   * 
-   * @private
-   * @param method
-   * @param path
-   * @param params
-   * @param body
-   * @param getApiCallRateInfo
-   * @returns {Promise<*>|["riPub"|"nriPub"|"riPriv"|"nriPriv",number, number]} - returns either Poloniex result or API call rate information
-   */
-  #requestAuth(method, path, params, body, getApiCallRateInfo) {
-    if (getApiCallRateInfo) {
-      const key = this.#classifyApiCall(method, path)
-      return [key, this.apiCallRates[key], this.apiCallRateLimits[key]]
-    }
-
-    return new Promise((resolve, reject) => {
-      const headers = Poloniex.#getRequestHeaders(method, path, params, body, this.#apiKey, this.#apiSecret)
-      const url = Poloniex.#baseUrl.rest + path
-      axios({ method, url, headers, params, data: body })
-        .then((res) => resolve (res.data))
-        .catch((err) => {
-          const errData = this.#customErrorMessage(err)
-          const error = new Error(errData.message)
-          error.code = errData.code
-          reject(error)
-        })
-    })
-  }
-
-  /**
-   * API call rate limits for endpoints sets
-   * @type {{riPriv: number, riPub: number, nriPub: number, nriPriv: number}}
-   */
-  apiCallRateLimits = {
-    riPub: 10,
-    nriPub: 200,
-    nriPriv: 50,
-    riPriv: 10
-  }
-
-  /**
-   * Current call rate for resource-intensive and non-resource-intensive private and public API calls
-   *
-   * @type {{riPriv: number, riPub: number, nriPub: number, nriPriv: number}}
-   */
-  apiCallRates = {
-      nriPub: 0,
-      riPub: 0,
-      nriPriv: 0,
-      riPriv: 0,
-    }
-
-  /**
    * Get symbols and their trade info.
    *
    * @param {Object} [requestParameters]
    * @param {String} [requestParameters.symbol] - a single symbol name
-   * @param {Boolean} [requestParameters.getApiCallRateInfo=false] - if api call rate info should be returned, instead of executing the API call
-   * @returns {Promise<*>|["riPub"|"nriPub"|"riPriv"|"nriPriv",number, number]} - Poloniex response or rate and rate limit for the API call
+   * @returns {Promise<*>} - Poloniex response
    */
   getSymbols(requestParameters) {
-    const path = ['/markets', requestParameters?.symbol].filter(p => p).join('/')
-    const params = Poloniex.#cloneObjectExceptKeys(requestParameters, ['symbol', 'getApiCallRateInfo'])
-    return this.#requestPub('GET', path, params, {}, requestParameters?.getApiCallRateInfo)
+    const path = ['/markets', requestParameters?.symbol].filter(Boolean).join('/')
+    return this.#requestPub(path, requestParameters, 'symbol')
   }
 
   /**
@@ -347,25 +151,20 @@ export default class Poloniex {
    *
    * @param {Object} [requestParameters]
    * @param {String} [requestParameters.currency] - a single currency
-   * @param {Boolean} [requestParameters.getApiCallRateInfo=false] - if api call rate info should be returned, instead of executing the API call
-   * @returns {Promise<*>|["riPub"|"nriPub"|"riPriv"|"nriPriv",number, number]} - Poloniex response or rate and rate limit for the API call
+   * @returns {Promise<*>} - Poloniex response
    */
   getCurrencies(requestParameters) {
-    const path = ['/currencies', requestParameters?.currency].filter(p => p).join('/')
-    const params = Poloniex.#cloneObjectExceptKeys(requestParameters, ['currency', 'getApiCallRateInfo'])
-    return this.#requestPub('GET', path, params, {}, requestParameters?.getApiCallRateInfo)
+    const path = ['/currencies', requestParameters?.currency].filter(Boolean).join('/')
+    return this.#requestPub(path, requestParameters, 'currency')
   }
 
   /**
    * Get current server time.
    *
-   * @param {Object} [requestParameters]
-   * @param {Boolean} [requestParameters.getApiCallRateInfo=false] - if api call rate info should be returned, instead of executing the API call
-   * @returns {Promise<*>|["riPub"|"nriPub"|"riPriv"|"nriPriv",number, number]} - Poloniex response or rate and rate limit for the API call
+   * @returns {Promise<*>} - Poloniex response
    */
   getTimestamp(requestParameters) {
-    const path = '/timestamp'
-    return this.#requestPub('GET', path, {}, {}, requestParameters?.getApiCallRateInfo)
+    return this.#requestPub('/timestamp', requestParameters, null)
   }
 
   /**
@@ -373,13 +172,11 @@ export default class Poloniex {
    *
    * @param {Object} [requestParameters]
    * @param {String} [requestParameters.symbol] - a single symbol
-   * @param {Boolean} [requestParameters.getApiCallRateInfo=false] - if api call rate info should be returned, instead of executing the API call
-   * @returns {Promise<*>|["riPub"|"nriPub"|"riPriv"|"nriPriv",number, number]} - Poloniex response or rate and rate limit for the API call
+   * @returns {Promise<*>} - Poloniex response
    */
   getPrices(requestParameters) {
-    const path = ['/markets', requestParameters?.symbol, 'price'].filter(p => p).join('/')
-    const params = Poloniex.#cloneObjectExceptKeys(requestParameters, ['symbol', 'getApiCallRateInfo'])
-    return this.#requestPub('GET', path, params, {}, requestParameters?.getApiCallRateInfo)
+    const path = ['/markets', requestParameters?.symbol, 'price'].filter(Boolean).join('/')
+    return this.#requestPub(path, requestParameters, 'symbol')
   }
 
   /**
@@ -387,13 +184,11 @@ export default class Poloniex {
    *
    * @param {Object} [requestParameters]
    * @param {String} [requestParameters.symbol] - a single symbol
-   * @param {Boolean} [requestParameters.getApiCallRateInfo=false] - if api call rate info should be returned, instead of executing the API call
-   * @returns {Promise<*>|["riPub"|"nriPub"|"riPriv"|"nriPriv",number, number]} - Poloniex response or rate and rate limit for the API call
+   * @returns {Promise<*>} - Poloniex response
    */
   getMarkPrice(requestParameters) {
-    const path = ['/markets', requestParameters?.symbol, 'markPrice'].filter(p => p).join('/')
-    const params = Poloniex.#cloneObjectExceptKeys(requestParameters, ['symbol', 'getApiCallRateInfo'])
-    return this.#requestPub('GET', path, params, {}, requestParameters?.getApiCallRateInfo)
+    const path = ['/markets', requestParameters?.symbol, 'markPrice'].filter(Boolean).join('/')
+    return this.#requestPub(path, requestParameters, 'symbol')
   }
 
   /**
@@ -401,13 +196,11 @@ export default class Poloniex {
    *
    * @param {Object} requestParameters
    * @param {String} requestParameters.symbol - a single symbol
-   * @param {Boolean} [requestParameters.getApiCallRateInfo=false] - if api call rate info should be returned, instead of executing the API call
-   * @returns {Promise<*>|["riPub"|"nriPub"|"riPriv"|"nriPriv",number, number]} - Poloniex response or rate and rate limit for the API call
+   * @returns {Promise<*>} - Poloniex response
    */
   getMarkPriceComponents(requestParameters) {
-    const path = ['/markets', requestParameters?.symbol, 'markPriceComponents'].filter(p => p).join('/')
-    const params = Poloniex.#cloneObjectExceptKeys(requestParameters, ['symbol', 'getApiCallRateInfo'])
-    return this.#requestPub('GET', path, params, {}, requestParameters?.getApiCallRateInfo)
+    const path = ['/markets', requestParameters?.symbol, 'markPriceComponents'].filter(Boolean).join('/')
+    return this.#requestPub(path, requestParameters, 'symbol')
   }
 
   /**
@@ -417,13 +210,11 @@ export default class Poloniex {
    * @param {String} requestParameters.symbol - a single symbol
    * @param {String} [requestParameters.scale] - controls aggregation by price
    * @param {Number} [requestParameters.limit] - controls aggregation by price
-   * @param {Boolean} [requestParameters.getApiCallRateInfo=false] - if api call rate info should be returned, instead of executing the API call
-   * @returns {Promise<*>|["riPub"|"nriPub"|"riPriv"|"nriPriv",number, number]} - Poloniex response or rate and rate limit for the API call
+   * @returns {Promise<*>} - Poloniex response
    */
   getOrderBook(requestParameters) {
-    const path = ['/markets', requestParameters?.symbol, 'orderBook'].filter(p => p).join('/')
-    const params = Poloniex.#cloneObjectExceptKeys(requestParameters, ['orderBook', 'getApiCallRateInfo'])
-    return this.#requestPub('GET', path, params, {}, requestParameters?.getApiCallRateInfo)
+    const path = ['/markets', requestParameters?.symbol, 'orderBook'].filter(Boolean).join('/')
+    return this.#requestPub(path, requestParameters, 'symbol')
   }
 
   /**
@@ -435,13 +226,11 @@ export default class Poloniex {
    * @param {Number} [requestParameters.limit] - maximum number of records returned
    * @param {Number} [requestParameters.startTime] - filters by time
    * @param {Number} [requestParameters.endTime] - filters by time
-   * @param {Boolean} [requestParameters.getApiCallRateInfo=false] - if api call rate info should be returned, instead of executing the API call
-   * @returns {Promise<*>|["riPub"|"nriPub"|"riPriv"|"nriPriv",number, number]} - Poloniex response or rate and rate limit for the API call
+   * @returns {Promise<*>} - Poloniex response
    */
   getCandles(requestParameters) {
-    const path = ['/markets', requestParameters?.symbol, 'candles'].filter(p => p).join('/')
-    const params = Poloniex.#cloneObjectExceptKeys(requestParameters, ['candles', 'getApiCallRateInfo'])
-    return this.#requestPub('GET', path, params, {}, requestParameters?.getApiCallRateInfo)
+    const path = ['/markets', requestParameters?.symbol, 'candles'].filter(Boolean).join('/')
+    return this.#requestPub(path, requestParameters, 'symbol')
   }
 
   /**
@@ -450,13 +239,11 @@ export default class Poloniex {
    * @param {Object} requestParameters
    * @param {String} requestParameters.symbol - a single symbol
    * @param {Number} [requestParameters.limit] - maximum number of records returned
-   * @param {Boolean} [requestParameters.getApiCallRateInfo=false] - if api call rate info should be returned, instead of executing the API call
-   * @returns {Promise<*>|["riPub"|"nriPub"|"riPriv"|"nriPriv",number, number]} - Poloniex response or rate and rate limit for the API call
+   * @returns {Promise<*>} - Poloniex response
    */
   getTrades(requestParameters) {
-    const path = ['/markets', requestParameters?.symbol, 'trades'].filter(p => p).join('/')
-    const params = Poloniex.#cloneObjectExceptKeys(requestParameters, ['trades', 'getApiCallRateInfo'])
-    return this.#requestPub('GET', path, params, {}, requestParameters?.getApiCallRateInfo)
+    const path = ['/markets', requestParameters?.symbol, 'trades'].filter(Boolean).join('/')
+    return this.#requestPub(path, requestParameters, 'symbol')
   }
 
   /**
@@ -464,13 +251,11 @@ export default class Poloniex {
    *
    * @param {Object} [requestParameters]
    * @param {String} [requestParameters.symbol] - a single symbol
-   * @param {Boolean} [requestParameters.getApiCallRateInfo=false] - if api call rate info should be returned, instead of executing the API call
-   * @returns {Promise<*>|["riPub"|"nriPub"|"riPriv"|"nriPriv",number, number]} - Poloniex response or rate and rate limit for the API call
+   * @returns {Promise<*>} - Poloniex response
    */
   getTicker(requestParameters) {
-    const path = ['/markets', requestParameters?.symbol, 'ticker24h'].filter(p => p).join('/')
-    const params = Poloniex.#cloneObjectExceptKeys(requestParameters, ['symbol', 'getApiCallRateInfo'])
-    return this.#requestPub('GET', path, params, {}, requestParameters?.getApiCallRateInfo)
+    const path = ['/markets', requestParameters?.symbol, 'ticker24h'].filter(Boolean).join('/')
+    return this.#requestPub(path, requestParameters, 'symbol')
   }
 
   /**
@@ -478,25 +263,20 @@ export default class Poloniex {
    *
    * @param {Object} [requestParameters]
    * @param {String} [requestParameters.currency] - a single currency
-   * @param {Boolean} [requestParameters.getApiCallRateInfo=false] - if api call rate info should be returned, instead of executing the API call
-   * @returns {Promise<*>|["riPub"|"nriPub"|"riPriv"|"nriPriv",number, number]} - Poloniex response or rate and rate limit for the API call
+   * @returns {Promise<*>} - Poloniex response
    */
   getCollateralInfo(requestParameters) {
-    const path = ['/markets', requestParameters?.currency, 'collateralInfo'].filter(p => p).join('/')
-    const params = Poloniex.#cloneObjectExceptKeys(requestParameters, ['currency', 'getApiCallRateInfo'])
-    return this.#requestPub('GET', path, params, {}, requestParameters?.getApiCallRateInfo)
+    const path = ['/markets', requestParameters?.currency, 'collateralInfo'].filter(Boolean).join('/')
+    return this.#requestPub(path, requestParameters, 'currency')
   }
 
   /**
    * Get borrow rates information for all tiers and currencies.
    *
-   * @param {Object} [requestParameters]
-   * @param {Boolean} [requestParameters.getApiCallRateInfo=false] - if api call rate info should be returned, instead of executing the API call
-   * @returns {Promise<*>|["riPub"|"nriPub"|"riPriv"|"nriPriv",number, number]} - Poloniex response or rate and rate limit for the API call
+   * @returns {Promise<*>} - Poloniex response
    */
   getBorrowRatesInfo(requestParameters) {
-    const path = '/markets/borrowRatesInfo'
-    return this.#requestPub('GET', path, {}, {}, requestParameters?.getApiCallRateInfo)
+    return this.#requestPub('/markets/borrowRatesInfo', requestParameters, null)
   }
 
   // Authenticated Methods
@@ -504,13 +284,10 @@ export default class Poloniex {
   /**
    * Get a list of all accounts of a use.
    *
-   * @param {Object} [requestParameters]
-   * @param {Boolean} [requestParameters.getApiCallRateInfo=false] - if api call rate info should be returned, instead of executing the API call
-   * @returns {Promise<*>|["riPub"|"nriPub"|"riPriv"|"nriPriv",number, number]} - Poloniex response or rate and rate limit for the API call
+   * @returns {Promise<*>} - Poloniex response
    */
   getAccountsInfo(requestParameters) {
-    const path = '/accounts'
-    return this.#requestAuth('GET', path, {}, {}, requestParameters?.getApiCallRateInfo)
+    return this.#requestAuth('GET', '/accounts', requestParameters, null)
   }
 
   /**
@@ -518,13 +295,11 @@ export default class Poloniex {
    *
    * @param {Object} [requestParameters]
    * @param {String} [requestParameters.id] - a single account
-   * @param {Boolean} [requestParameters.getApiCallRateInfo=false] - if api call rate info should be returned, instead of executing the API call
-   * @returns {Promise<*>|["riPub"|"nriPub"|"riPriv"|"nriPriv",number, number]} - Poloniex response or rate and rate limit for the API call
+   * @returns {Promise<*>} - Poloniex response
    */
   getAccountsBalances(requestParameters) {
-    const path = ['/accounts', requestParameters?.id, 'balances'].filter(p => p).join('/')
-    const params = Poloniex.#cloneObjectExceptKeys(requestParameters, ['id', 'getApiCallRateInfo'])
-    return this.#requestAuth('GET', path, params, {}, requestParameters?.getApiCallRateInfo)
+    const path = ['/accounts', requestParameters?.id, 'balances'].filter(Boolean).join('/')
+    return this.#requestAuth('GET', path, requestParameters, 'id')
   }
 
   /**
@@ -538,13 +313,10 @@ export default class Poloniex {
    * @param {Number} [requestParameters.from] - it is 'id'. The query begin at ‘from', and the default is 0
    * @param {"PRE"|"NEXT"} [requestParameters.direction] - PRE, NEXT, default is NEXT
    * @param {String} [requestParameters.currency] - transferred currency
-   * @param {Boolean} [requestParameters.getApiCallRateInfo=false] - if api call rate info should be returned, instead of executing the API call
-   * @returns {Promise<*>|["riPub"|"nriPub"|"riPriv"|"nriPriv",number, number]} - Poloniex response or rate and rate limit for the API call
+   * @returns {Promise<*>} - Poloniex response
    */
   getAccountsActivity(requestParameters) {
-    const path = '/accounts/activity'
-    const params = Poloniex.#cloneObjectExceptKeys(requestParameters, ['getApiCallRateInfo'])
-    return this.#requestAuth('GET', path, params, {}, requestParameters?.getApiCallRateInfo)
+    return this.#requestAuth('GET', '/accounts/activity', requestParameters)
   }
 
   /**
@@ -555,13 +327,10 @@ export default class Poloniex {
    * @param {String} requestParameters.amount - amount to transfer
    * @param {String} requestParameters.fromAccount - account from which the currency is transferred
    * @param {String} requestParameters.toAccount - account to which the currency is transferred
-   * @param {Boolean} [requestParameters.getApiCallRateInfo=false] - if api call rate info should be returned, instead of executing the API call
-   * @returns {Promise<*>|["riPub"|"nriPub"|"riPriv"|"nriPriv",number, number]} - Poloniex response or rate and rate limit for the API call
+   * @returns {Promise<*>} - Poloniex response
    */
   accountsTransfer(requestParameters) {
-    const path = '/accounts/transfer'
-    const body = Poloniex.#cloneObjectExceptKeys(requestParameters, ['getApiCallRateInfo'])
-    return this.#requestAuth('POST', path, {}, body, requestParameters?.getApiCallRateInfo)
+    return this.#requestAuth('POST', '/accounts/transfer', requestParameters)
   }
 
   /**
@@ -575,37 +344,29 @@ export default class Poloniex {
    * @param {String} [requestParameters.currency] - transferred currency
    * @param {Number} [requestParameters.startTime] - transfers before start time will not be retrieved
    * @param {Number} [requestParameters.endTime] - transfers after end time will not be retrieved
-   * @param {Boolean} [requestParameters.getApiCallRateInfo=false] - if api call rate info should be returned, instead of executing the API call
-   * @returns {Promise<*>|["riPub"|"nriPub"|"riPriv"|"nriPriv",number, number]} - Poloniex response or rate and rate limit for the API call
+   * @returns {Promise<*>} - Poloniex response
    */
   getAccountsTransferRecords(requestParameters) {
-    const path = ['/accounts/transfer', requestParameters?.id].filter(p => p).join('/')
-    const params = Poloniex.#cloneObjectExceptKeys(requestParameters, ['id', 'getApiCallRateInfo'])
-    return this.#requestAuth('GET', path, params, {}, requestParameters?.getApiCallRateInfo)
+    const path = ['/accounts/transfer', requestParameters?.id].filter(Boolean).join('/')
+    return this.#requestAuth('GET', path, requestParameters, 'id')
   }
 
   /**
    * Get fee rate.
    *
-   * @param {Object} [requestParameters]
-   * @param {Boolean} [requestParameters.getApiCallRateInfo=false] - if api call rate info should be returned, instead of executing the API call
-   * @returns {Promise<*>|["riPub"|"nriPub"|"riPriv"|"nriPriv",number, number]} - Poloniex response or rate and rate limit for the API call
+   * @returns {Promise<*>} - Poloniex response
    */
   getFeeInfo(requestParameters) {
-    const path = '/feeinfo'
-    return this.#requestAuth('GET', path, {}, {}, requestParameters?.getApiCallRateInfo)
+    return this.#requestAuth('GET', '/feeinfo', requestParameters, null)
   }
 
   /**
    * Get a list of all the accounts within an Account Group for a user.
    *
-   * @param {Object} [requestParameters]
-   * @param {Boolean} [requestParameters.getApiCallRateInfo=false] - if api call rate info should be returned, instead of executing the API call
-   * @returns {Promise<*>|["riPub"|"nriPub"|"riPriv"|"nriPriv",number, number]} - Poloniex response or rate and rate limit for the API call
+   * @returns {Promise<*>} - Poloniex response
    */
   getSubaccountsInfo(requestParameters) {
-    const path = '/subaccounts'
-    return this.#requestAuth('GET', path, {}, {}, requestParameters?.getApiCallRateInfo)
+    return this.#requestAuth('GET', '/subaccounts', requestParameters, null)
   }
 
   /**
@@ -613,13 +374,11 @@ export default class Poloniex {
    *
    * @param {Object} [requestParameters]
    * @param {String} [requestParameters.id] - a single account
-   * @param {Boolean} [requestParameters.getApiCallRateInfo=false] - if api call rate info should be returned, instead of executing the API call
-   * @returns {Promise<*>|["riPub"|"nriPub"|"riPriv"|"nriPriv",number, number]} - Poloniex response or rate and rate limit for the API call
+   * @returns {Promise<*>} - Poloniex response
    */
   getSubaccountsBalances(requestParameters) {
-    const path = ['/subaccounts', requestParameters?.id, 'balances'].filter(p => p).join('/')
-    const params = Poloniex.#cloneObjectExceptKeys(requestParameters, ['id', 'getApiCallRateInfo'])
-    return this.#requestAuth('GET', path, params, {}, requestParameters?.getApiCallRateInfo)
+    const path = ['/subaccounts', requestParameters?.id, 'balances'].filter(Boolean).join('/')
+    return this.#requestAuth('GET', path, requestParameters, 'id')
   }
 
   /**
@@ -632,13 +391,10 @@ export default class Poloniex {
    * @param {"SPOT"|"FUTURES"} requestParameters.fromAccountType - from account type
    * @param {String} requestParameters.toAccountId - external UID of the to account
    * @param {"SPOT"|"FUTURES"} requestParameters.toAccountType - to account type
-   * @param {Boolean} [requestParameters.getApiCallRateInfo=false] - if api call rate info should be returned, instead of executing the API call
-   * @returns {Promise<*>|["riPub"|"nriPub"|"riPriv"|"nriPriv",number, number]} - Poloniex response or rate and rate limit for the API call
+   * @returns {Promise<*>} - Poloniex response
    */
   subaccountsTransfer(requestParameters) {
-    const path = '/subaccounts/transfer'
-    const body = Poloniex.#cloneObjectExceptKeys(requestParameters, ['getApiCallRateInfo'])
-    return this.#requestAuth('POST', path, {}, body, requestParameters?.getApiCallRateInfo)
+    return this.#requestAuth('POST', '/subaccounts/transfer', requestParameters)
   }
 
   /**
@@ -656,13 +412,11 @@ export default class Poloniex {
    * @param {"SPOT"|"FUTURES"} [requestParameters.toAccountType] - to account type
    * @param {Number} [requestParameters.startTime] - transfers before start time will not be retrieved
    * @param {Number} [requestParameters.endTime] - transfers after end time will not be retrieved
-   * @param {Boolean} [requestParameters.getApiCallRateInfo=false] - if api call rate info should be returned, instead of executing the API call
-   * @returns {Promise<*>|["riPub"|"nriPub"|"riPriv"|"nriPriv",number, number]} - Poloniex response or rate and rate limit for the API call
+   * @returns {Promise<*>} - Poloniex response
    */
   getSubaccountsTransferRecords(requestParameters) {
-    const path = ['/subaccounts/transfer', requestParameters?.id].filter(p => p).join('/')
-    const params = Poloniex.#cloneObjectExceptKeys(requestParameters, ['id', 'getApiCallRateInfo'])
-    return this.#requestAuth('GET', path, params, {}, requestParameters?.getApiCallRateInfo)
+    const path = ['/subaccounts/transfer', requestParameters?.id].filter(Boolean).join('/')
+    return this.#requestAuth('GET', path, requestParameters, 'id')
   }
 
   /**
@@ -670,13 +424,10 @@ export default class Poloniex {
    *
    * @param {Object} [requestParameters]
    * @param {String} [requestParameters.currency] - for a single the currency
-   * @param {Boolean} [requestParameters.getApiCallRateInfo=false] - if api call rate info should be returned, instead of executing the API call
-   * @returns {Promise<*>|["riPub"|"nriPub"|"riPriv"|"nriPriv",number, number]} - Poloniex response or rate and rate limit for the API call
+   * @returns {Promise<*>} - Poloniex response
    */
   getDepositAddresses(requestParameters) {
-    const path = '/wallets/addresses'
-    const params = Poloniex.#cloneObjectExceptKeys(requestParameters, ['getApiCallRateInfo'])
-    return this.#requestAuth('GET', path, params, {}, requestParameters?.getApiCallRateInfo)
+    return this.#requestAuth('GET', '/wallets/addresses', requestParameters)
   }
 
   /**
@@ -686,13 +437,10 @@ export default class Poloniex {
    * @param {Number} requestParameters.start - records before start time will not be retrieved
    * @param {Number} requestParameters.end - records after end time will not be retrieved
    * @param {"deposits"|"withdrawals"} [requestParameters.activityType] - type of activity
-   * @param {Boolean} [requestParameters.getApiCallRateInfo=false] - if api call rate info should be returned, instead of executing the API call
-   * @returns {Promise<*>|["riPub"|"nriPub"|"riPriv"|"nriPriv",number, number]} - Poloniex response or rate and rate limit for the API call
+   * @returns {Promise<*>} - Poloniex response
    */
   getWalletsActivityRecords(requestParameters) {
-    const path = '/wallets/activity'
-    const params = Poloniex.#cloneObjectExceptKeys(requestParameters, ['getApiCallRateInfo'])
-    return this.#requestAuth('GET', path, params, {}, requestParameters?.getApiCallRateInfo)
+    return this.#requestAuth('GET', '/wallets/activity', requestParameters)
   }
 
   /**
@@ -700,13 +448,10 @@ export default class Poloniex {
    *
    * @param {Object} requestParameters
    * @param {String} requestParameters.currency - the currency to use for the deposit address
-   * @param {Boolean} [requestParameters.getApiCallRateInfo=false] - if api call rate info should be returned, instead of executing the API call
-   * @returns {Promise<*>|["riPub"|"nriPub"|"riPriv"|"nriPriv",number, number]} - Poloniex response or rate and rate limit for the API call
+   * @returns {Promise<*>} - Poloniex response
    */
   createNewCurrencyAddress(requestParameters) {
-    const path = '/wallets/address'
-    const body = Poloniex.#cloneObjectExceptKeys(requestParameters, ['getApiCallRateInfo'])
-    return this.#requestAuth('POST', path, {}, body, requestParameters?.getApiCallRateInfo)
+    return this.#requestAuth('POST', '/wallets/address', requestParameters)
   }
 
   /**
@@ -718,13 +463,10 @@ export default class Poloniex {
    * @param {String} requestParameters.address - withdrawal address
    * @param {String} [requestParameters.paymentId] - paymentId for currencies that use a command deposit address
    * @param {String} [requestParameters.allowBorrow] - allow to transfer borrowed funds
-   * @param {Boolean} [requestParameters.getApiCallRateInfo=false] - if api call rate info should be returned, instead of executing the API call
-   * @returns {Promise<*>|["riPub"|"nriPub"|"riPriv"|"nriPriv",number, number]} - Poloniex response or rate and rate limit for the API call
+   * @returns {Promise<*>} - Poloniex response
    */
   withdrawCurrency(requestParameters) {
-    const path = '/wallets/withdraw'
-    const body = Poloniex.#cloneObjectExceptKeys(requestParameters, ['getApiCallRateInfo'])
-    return this.#requestAuth('POST', path, {}, body, requestParameters?.getApiCallRateInfo)
+    return this.#requestAuth('POST', '/wallets/withdraw', requestParameters)
   }
 
   /**
@@ -732,13 +474,10 @@ export default class Poloniex {
    *
    * @param {Object} [requestParameters]
    * @param {"SPOT"} [requestParameters.accountType] - account type. Currently only SPOT is supported
-   * @param {Boolean} [requestParameters.getApiCallRateInfo=false] - if api call rate info should be returned, instead of executing the API call
-   * @returns {Promise<*>|["riPub"|"nriPub"|"riPriv"|"nriPriv",number, number]} - Poloniex response or rate and rate limit for the API call
+   * @returns {Promise<*>} - Poloniex response
    */
   getMarginAccountInfo(requestParameters) {
-    const path = '/margin/accountMargin'
-    const params = Poloniex.#cloneObjectExceptKeys(requestParameters, ['getApiCallRateInfo'])
-    return this.#requestAuth('GET', path, params, {}, requestParameters?.getApiCallRateInfo)
+    return this.#requestAuth('GET', '/margin/accountMargin', requestParameters)
   }
 
   /**
@@ -746,13 +485,10 @@ export default class Poloniex {
    *
    * @param {Object} [requestParameters]
    * @param {String} [requestParameters.currency] - currency name
-   * @param {Boolean} [requestParameters.getApiCallRateInfo=false] - if api call rate info should be returned, instead of executing the API call
-   * @returns {Promise<*>|["riPub"|"nriPub"|"riPriv"|"nriPriv",number, number]} - Poloniex response or rate and rate limit for the API call
+   * @returns {Promise<*>} - Poloniex response
    */
   getMarginBorrowStatus(requestParameters) {
-    const path = '/margin/borrowStatus'
-    const params = Poloniex.#cloneObjectExceptKeys(requestParameters, ['getApiCallRateInfo'])
-    return this.#requestAuth('GET', path, params, {}, requestParameters?.getApiCallRateInfo)
+    return this.#requestAuth('GET', '/margin/borrowStatus', requestParameters)
   }
 
   /**
@@ -760,13 +496,10 @@ export default class Poloniex {
    *
    * @param {Object} requestParameters
    * @param {String} requestParameters.symbol - symbol name
-   * @param {Boolean} [requestParameters.getApiCallRateInfo=false] - if api call rate info should be returned, instead of executing the API call
-   * @returns {Promise<*>|["riPub"|"nriPub"|"riPriv"|"nriPriv",number, number]} - Poloniex response or rate and rate limit for the API call
+   * @returns {Promise<*>} - Poloniex response
    */
   getMarginMaxSize(requestParameters) {
-    const path = '/margin/maxSize'
-    const params = Poloniex.#cloneObjectExceptKeys(requestParameters, ['getApiCallRateInfo'])
-    return this.#requestAuth('GET', path, params, {}, requestParameters?.getApiCallRateInfo)
+    return this.#requestAuth('GET', '/margin/maxSize', requestParameters)
   }
 
   /**
@@ -783,13 +516,10 @@ export default class Poloniex {
    * @param {String} [requestParameters.amount] - quote units for the order. Amount is required for MARKET BUY order
    * @param {String} [requestParameters.clientOrderId] - maximum 64-character length
    * @param {Boolean} [requestParameters.allowBorrow] - allow order to be placed by borrowing funds
-   * @param {Boolean} [requestParameters.getApiCallRateInfo=false] - if api call rate info should be returned, instead of executing the API call
-   * @returns {Promise<*>|["riPub"|"nriPub"|"riPriv"|"nriPriv",number, number]} - Poloniex response or rate and rate limit for the API call
+   * @returns {Promise<*>} - Poloniex response
    */
   createOrder(requestParameters) {
-    const path = '/orders'
-    const body = Poloniex.#cloneObjectExceptKeys(requestParameters, ['getApiCallRateInfo'])
-    return this.#requestAuth('POST', path, {}, body, requestParameters?.getApiCallRateInfo)
+    return this.#requestAuth('POST', '/orders', requestParameters)
   }
 
   /**
@@ -805,15 +535,12 @@ export default class Poloniex {
    *    price: String,
    *    quantity: String,
    *    amount: String,
-   *    clientOrderId: String,
+   *    clientOrderId: String
    * }>} requestParameters.orders - array of json objects with order details
-   * @param {Boolean} [requestParameters.getApiCallRateInfo=false] - if api call rate info should be returned, instead of executing the API call
-   * @returns {Promise<*>|["riPub"|"nriPub"|"riPriv"|"nriPriv",number, number]} - Poloniex response or rate and rate limit for the API call   *
+   * @returns {Promise<*>} - Poloniex response
    */
   createBatchOrders(requestParameters) {
-    const path = '/orders/batch'
-    const body = Poloniex.#cloneObjectExceptKeys(requestParameters, ['getApiCallRateInfo'])
-    return this.#requestAuth('POST', path, {}, body, requestParameters?.getApiCallRateInfo)
+    return this.#requestAuth('POST', '/orders/batch', requestParameters)
   }
 
   /**
@@ -829,13 +556,11 @@ export default class Poloniex {
    * @param {"GTC"|"IOC"|"FOK"} [requestParameters.timeInForce] - GTC, IOC, FOK
    * @param {Boolean} [requestParameters.allowBorrow] - allow order to be placed by borrowing funds
    * @param {Boolean} [requestParameters.proceedOnFailure] - new order should be placed if cancellation of the existing order fails
-   * @param {Boolean} [requestParameters.getApiCallRateInfo=false] - if api call rate info should be returned, instead of executing the API call
-   * @returns {Promise<*>|["riPub"|"nriPub"|"riPriv"|"nriPriv",number, number]} - Poloniex response or rate and rate limit for the API call
+   * @returns {Promise<*>} - Poloniex response
    */
-  replaceOrder(requestParameters) {
-    const path = ['/orders', requestParameters.id].filter(p => p).join('/')
-    const body = Poloniex.#cloneObjectExceptKeys(requestParameters, ['id', 'getApiCallRateInfo'])
-    return this.#requestAuth('PUT', path, {}, body, requestParameters?.getApiCallRateInfo)
+  async replaceOrder(requestParameters) {
+    const path = ['/orders', requestParameters.id].filter(Boolean).join('/')
+    return this.#requestAuth('PUT', path, requestParameters, 'id')
   }
 
   /**
@@ -847,13 +572,10 @@ export default class Poloniex {
    * @param {String} [requestParameters.from] - it is 'orderId'. The query begin at ‘from', and it is 0 when you first query
    * @param {"PRE"|"NEXT"} [requestParameters.direction] - PRE, NEXT
    * @param {Number} [requestParameters.limit] - max number of records to return
-   * @param {Boolean} [requestParameters.getApiCallRateInfo=false] - if api call rate info should be returned, instead of executing the API call
-   * @returns {Promise<*>|["riPub"|"nriPub"|"riPriv"|"nriPriv",number, number]} - Poloniex response or rate and rate limit for the API call
+   * @returns {Promise<*>} - Poloniex response
    */
   getOpenOrders(requestParameters) {
-    const path = '/orders'
-    const params = Poloniex.#cloneObjectExceptKeys(requestParameters, ['getApiCallRateInfo'])
-    return this.#requestAuth('GET', path, params, {}, requestParameters?.getApiCallRateInfo)
+    return this.#requestAuth('GET', '/orders', requestParameters)
   }
 
   /**
@@ -861,13 +583,10 @@ export default class Poloniex {
    *
    * @param {Object} requestParameters
    * @param {String} requestParameters.id - either orderId or clientOrderId (prefix with cid: )
-   * @param {Boolean} [requestParameters.getApiCallRateInfo=false] - if api call rate info should be returned, instead of executing the API call
-   * @returns {Promise<*>|["riPub"|"nriPub"|"riPriv"|"nriPriv",number, number]} - Poloniex response or rate and rate limit for the API call
+   * @returns {Promise<*>} - Poloniex response
    */
-  getOrderDetails(requestParameters) {
-    const path = `/orders/${requestParameters.id}`
-    const params = Poloniex.#cloneObjectExceptKeys(requestParameters, ['getApiCallRateInfo'])
-    return this.#requestAuth('GET', path, params, {}, requestParameters?.getApiCallRateInfo)
+  async getOrderDetails(requestParameters) {
+    return this.#requestAuth('GET', `/orders/${requestParameters.id}`, requestParameters, 'id')
   }
 
   /**
@@ -875,12 +594,10 @@ export default class Poloniex {
    *
    * @param {Object} requestParameters
    * @param {String} requestParameters.id - order's id or its clientOrderId (prefix with cid: )
-   * @param {Boolean} [requestParameters.getApiCallRateInfo=false] - if api call rate info should be returned, instead of executing the API call
-   * @returns {Promise<*>|["riPub"|"nriPub"|"riPriv"|"nriPriv",number, number]} - Poloniex response or rate and rate limit for the API call
+   * @returns {Promise<*>} - Poloniex response
    */
-  cancelOrder(requestParameters) {
-    const path = `/orders/${requestParameters.id}`
-    return this.#requestAuth('DELETE', path, {}, {}, requestParameters?.getApiCallRateInfo)
+  async cancelOrder(requestParameters) {
+    return this.#requestAuth('DELETE', `/orders/${requestParameters.id}`, requestParameters, null)
   }
 
   /**
@@ -889,13 +606,10 @@ export default class Poloniex {
    * @param {Object} requestParameters
    * @param {Array<String>} [requestParameters.orderIds] - array of order ids. Required if clientOrderIds is null or empty
    * @param {Array<String>} [requestParameters.clientOrderIds] - array of order clientOrderIds. Required if orderIds is null or empty
-   * @param {Boolean} [requestParameters.getApiCallRateInfo=false] - if api call rate info should be returned, instead of executing the API call
-   * @returns {Promise<*>|["riPub"|"nriPub"|"riPriv"|"nriPriv",number, number]} - Poloniex response or rate and rate limit for the API call
+   * @returns {Promise<*>} - Poloniex response
    */
   cancelBatchOrders(requestParameters) {
-    const path = '/orders/cancelByIds'
-    const body = Poloniex.#cloneObjectExceptKeys(requestParameters, ['getApiCallRateInfo'])
-    return this.#requestAuth('DELETE', path, {}, body, requestParameters?.getApiCallRateInfo)
+    return this.#requestAuth('DELETE', '/orders/cancelByIds', requestParameters)
   }
 
   /**
@@ -905,13 +619,10 @@ export default class Poloniex {
    * @param {Array<String>} [requestParameters.symbols] - if specified, only orders with those symbols are canceled
    * @param {Array<"SPOT">} [requestParameters.accountTypes] - SPOT is the default and only supported one
    * @required
-   * @param {Boolean} [requestParameters.getApiCallRateInfo=false] - if api call rate info should be returned, instead of executing the API call
-   * @returns {Promise<*>|["riPub"|"nriPub"|"riPriv"|"nriPriv",number, number]} - Poloniex response or rate and rate limit for the API call
+   * @returns {Promise<*>} - Poloniex response
    */
   cancelAllOrders(requestParameters) {
-    const path = '/orders'
-    const body = Poloniex.#cloneObjectExceptKeys(requestParameters, ['getApiCallRateInfo'])
-    return this.#requestAuth('DELETE', path, {}, body, requestParameters?.getApiCallRateInfo)
+    return this.#requestAuth('DELETE', '/orders', requestParameters)
   }
 
   /**
@@ -919,25 +630,19 @@ export default class Poloniex {
    *
    * @param {Object} requestParameters
    * @param {String} requestParameters.timeout - timer value in seconds
-   * @param {Boolean} [requestParameters.getApiCallRateInfo=false] - if api call rate info should be returned, instead of executing the API call
-   * @returns {Promise<*>|["riPub"|"nriPub"|"riPriv"|"nriPriv",number, number]} - Poloniex response or rate and rate limit for the API call
+   * @returns {Promise<*>} - Poloniex response
    */
   setKillSwitch(requestParameters) {
-    const path = '/orders/killSwitch'
-    const body = Poloniex.#cloneObjectExceptKeys(requestParameters, ['getApiCallRateInfo'])
-    return this.#requestAuth('POST', path, {}, body, requestParameters?.getApiCallRateInfo)
+    return this.#requestAuth('POST', '/orders/killSwitch', requestParameters)
   }
 
   /**
    * Get status of kill switch.
    *
-   * @param {Object} requestParameters
-   * @param {Boolean} [requestParameters.getApiCallRateInfo=false] - if api call rate info should be returned, instead of executing the API call
-   * @returns {Promise<*>|["riPub"|"nriPub"|"riPriv"|"nriPriv",number, number]} - Poloniex response or rate and rate limit for the API call
+   * @returns {Promise<*>} - Poloniex response
    */
   getKillSwitchStatus(requestParameters) {
-    const path = '/orders/killSwitchStatus'
-    return this.#requestAuth('GET', path, {}, {}, requestParameters?.getApiCallRateInfo)
+    return this.#requestAuth('GET', '/orders/killSwitchStatus', requestParameters, null)
   }
 
   /**
@@ -954,13 +659,10 @@ export default class Poloniex {
    * @param {String} [requestParameters.quantity] - base units for the order
    * @param {String} [requestParameters.amount] - quote units for the order
    * @param {String} [requestParameters.clientOrderId] - maximum 64-character length
-   * @param {Boolean} [requestParameters.getApiCallRateInfo=false] - if api call rate info should be returned, instead of executing the API call
-   * @returns {Promise<*>|["riPub"|"nriPub"|"riPriv"|"nriPriv",number, number]} - Poloniex response or rate and rate limit for the API call
+   * @returns {Promise<*>} - Poloniex response
    */
   createSmartOrder(requestParameters) {
-    const path = '/smartorders'
-    const body = Poloniex.#cloneObjectExceptKeys(requestParameters, ['getApiCallRateInfo'])
-    return this.#requestAuth('POST', path, {}, body, requestParameters?.getApiCallRateInfo)
+    return this.#requestAuth('POST', '/smartorders', requestParameters)
   }
 
   /**
@@ -976,13 +678,11 @@ export default class Poloniex {
    * @param {"STOP"|"STOP_LIMIT"} [requestParameters.type] - amended type; STOP, STOP_LIMIT
    * @param {"GTC"|"IOC"|"FOK"} [requestParameters.timeInForce] - amended timeInForce; GTC, IOC, FOK
    * @param {Boolean} [requestParameters.proceedOnFailure] - new order should be placed if cancellation of the existing order fails
-   * @param {Boolean} [requestParameters.getApiCallRateInfo=false] - if api call rate info should be returned, instead of executing the API call
-   * @returns {Promise<*>|["riPub"|"nriPub"|"riPriv"|"nriPriv",number, number]} - Poloniex response or rate and rate limit for the API call
+   * @returns {Promise<*>} - Poloniex response
    */
-  replaceSmartOrder(requestParameters) {
-    const path = ['/smartorders', requestParameters.id].filter(p => p).join('/')
-    const body = Poloniex.#cloneObjectExceptKeys(requestParameters, ['id', 'getApiCallRateInfo'])
-    return this.#requestAuth('PUT', path, {}, body, requestParameters?.getApiCallRateInfo)
+  async replaceSmartOrder(requestParameters) {
+    const path = ['/smartorders', requestParameters.id].filter(Boolean).join('/')
+    return this.#requestAuth('PUT', path, requestParameters, 'id')
   }
 
   /**
@@ -990,13 +690,10 @@ export default class Poloniex {
    *
    * @param {Object} [requestParameters]
    * @param {Number} [requestParameters.limit] - max number of records to return
-   * @param {Boolean} [requestParameters.getApiCallRateInfo=false] - if api call rate info should be returned, instead of executing the API call
-   * @returns {Promise<*>|["riPub"|"nriPub"|"riPriv"|"nriPriv",number, number]} - Poloniex response or rate and rate limit for the API call
+   * @returns {Promise<*>} - Poloniex response
    */
   getSmartOpenOrders(requestParameters) {
-    const path = '/smartorders'
-    const params = Poloniex.#cloneObjectExceptKeys(requestParameters, ['getApiCallRateInfo'])
-    return this.#requestAuth('GET', path, params, {}, requestParameters?.getApiCallRateInfo)
+    return this.#requestAuth('GET', '/smartorders', requestParameters)
   }
 
   /**
@@ -1004,12 +701,10 @@ export default class Poloniex {
    *
    * @param {Object} requestParameters
    * @param {String} requestParameters.id - smart order's id or its clientOrderId (prefix with cid: )
-   * @param {Boolean} [requestParameters.getApiCallRateInfo=false] - if api call rate info should be returned, instead of executing the API call
-   * @returns {Promise<*>|["riPub"|"nriPub"|"riPriv"|"nriPriv",number, number]} - Poloniex response or rate and rate limit for the API call
+   * @returns {Promise<*>} - Poloniex response
    */
-  getSmartOrderDetails(requestParameters) {
-    const path = `/orders/${requestParameters.id}`
-    return this.#requestAuth('GET', path, {}, {}, requestParameters?.getApiCallRateInfo)
+  async getSmartOrderDetails(requestParameters) {
+    return this.#requestAuth('GET', `/orders/${requestParameters.id}`, requestParameters, null)
   }
 
   /**
@@ -1017,12 +712,10 @@ export default class Poloniex {
    *
    * @param {Object} requestParameters
    * @param {String} requestParameters.id - order's id or its clientOrderId (prefix with cid: )
-   * @param {Boolean} [requestParameters.getApiCallRateInfo=false] - if api call rate info should be returned, instead of executing the API call
-   * @returns {Promise<*>|["riPub"|"nriPub"|"riPriv"|"nriPriv",number, number]} - Poloniex response or rate and rate limit for the API call
+   * @returns {Promise<*>} - Poloniex response
    */
-  cancelSmartOrder(requestParameters) {
-    const path = `/smartorders/${requestParameters.id}`
-    return this.#requestAuth('DELETE', path, {}, {}, requestParameters?.getApiCallRateInfo)
+  async cancelSmartOrder(requestParameters) {
+    return this.#requestAuth('DELETE', `/smartorders/${requestParameters.id}`, requestParameters, null)
   }
 
   /**
@@ -1031,14 +724,11 @@ export default class Poloniex {
    * @param {Object} requestParameters
    * @param {Array<String>} [requestParameters.orderIds] - array of order ids. Required if clientOrderIds is null or empty
    * @param {Array<String>} [requestParameters.clientOrderIds] - array of order clientOrderIds. Required if orderIds is null or empty
-   * @param {Boolean} [requestParameters.getApiCallRateInfo=false] - if api call rate info should be returned, instead of executing the API call
    * @required
-   * @returns {Promise<*>|["riPub"|"nriPub"|"riPriv"|"nriPriv",number, number]} - Poloniex response or rate and rate limit for the API call
+   * @returns {Promise<*>} - Poloniex response
    */
   cancelBatchSmartOrders(requestParameters) {
-    const path = '/smartorders/cancelByIds'
-    const body = Poloniex.#cloneObjectExceptKeys(requestParameters, ['getApiCallRateInfo'])
-    return this.#requestAuth('DELETE', path, {}, body, requestParameters?.getApiCallRateInfo)
+    return this.#requestAuth('DELETE', '/smartorders/cancelByIds', requestParameters)
   }
 
   /**
@@ -1048,13 +738,10 @@ export default class Poloniex {
    * @param {Array<String>} [requestParameters.symbols] - if specified, only orders with those symbols are canceled
    * @param {Array<"SPOT">} [requestParameters.accountTypes] - SPOT is the default and only supported one
    * @required
-   * @param {Boolean} [requestParameters.getApiCallRateInfo=false] - if api call rate info should be returned, instead of executing the API call
-   * @returns {Promise<*>|["riPub"|"nriPub"|"riPriv"|"nriPriv",number, number]} - Poloniex response or rate and rate limit for the API call 
+   * @returns {Promise<*>} - Poloniex response
    */
   cancelAllSmartOrders(requestParameters) {
-    const path = '/smartorders'
-    const body = Poloniex.#cloneObjectExceptKeys(requestParameters, ['getApiCallRateInfo'])
-    return this.#requestAuth('DELETE', path, {}, body, requestParameters?.getApiCallRateInfo)
+    return this.#requestAuth('DELETE', '/smartorders', requestParameters)
   }
 
   /**
@@ -1062,7 +749,7 @@ export default class Poloniex {
    *
    * @param {Object} [requestParameters]
    * @param {"SPOT"} requestParameters.accountType - SPOT is the default and only supported one
-   * @param {"MARKET"|"LIMIT","LIMIT_MAKER"} [requestParameters.type] - MARKET, LIMIT, LIMIT_MAKER
+   * @param {"MARKET"|"LIMIT"|"LIMIT_MAKER"} [requestParameters.type] - MARKET, LIMIT, LIMIT_MAKER
    * @param {"BUY"|"SELL"} requestParameters.side - BUY, SELL
    * @param {String} requestParameters.symbol - any supported symbol
    * @param {"Number"} [requestParameters.from] - an 'orderId'. The query begins at ‘from'
@@ -1072,13 +759,10 @@ export default class Poloniex {
    * @param {"Boolean"} [requestParameters.hideCancel] - whether canceled orders should not be retrieved
    * @param {"Number"} [requestParameters.startTime] - orders updated before startTime will not be retrieved
    * @param {"Number"} [requestParameters.endTime] - orders updated after endTime will not be retrieved
-   * @param {Boolean} [requestParameters.getApiCallRateInfo=false] - if api call rate info should be returned, instead of executing the API call
-   * @returns {Promise<*>|["riPub"|"nriPub"|"riPriv"|"nriPriv",number, number]} - Poloniex response or rate and rate limit for the API call
+   * @returns {Promise<*>} - Poloniex response
    */
   getOrdersHistory(requestParameters) {
-    const path = '/orders/history'
-    const params = Poloniex.#cloneObjectExceptKeys(requestParameters, ['getApiCallRateInfo'])
-    return this.#requestAuth('GET', path, params, {}, requestParameters?.getApiCallRateInfo)
+    return this.#requestAuth('GET', '/orders/history', requestParameters)
   }
 
   /**
@@ -1096,13 +780,10 @@ export default class Poloniex {
    * @param {"Boolean"} [requestParameters.hideCancel] - whether canceled smart orders should not be retrieved
    * @param {"Number"} [requestParameters.startTime] - orders updated before startTime will not be retrieved
    * @param {"Number"} [requestParameters.endTime] - orders updated after endTime will not be retrieved
-   * @param {Boolean} [requestParameters.getApiCallRateInfo=false] - if api call rate info should be returned, instead of executing the API call
-   * @returns {Promise<*>|["riPub"|"nriPub"|"riPriv"|"nriPriv",number, number]} - Poloniex response or rate and rate limit for the API call
+   * @returns {Promise<*>} - Poloniex response
    */
   getSmartOrdersHistory(requestParameters) {
-    const path = '/smartorders/history'
-    const params = Poloniex.#cloneObjectExceptKeys(requestParameters, ['getApiCallRateInfo'])
-    return this.#requestAuth('GET', path, params, {}, requestParameters?.getApiCallRateInfo)
+    return this.#requestAuth('GET', '/smartorders/history', requestParameters)
   }
 
   /**
@@ -1115,13 +796,10 @@ export default class Poloniex {
    * @param {"Number"} [requestParameters.from] - globally unique tradeid (use pageId value from response)
    * @param {"PRE"|"NEXT"} [requestParameters.direction] - PRE, NEXT The direction before or after ‘from'
    * @param {String} [requestParameters.symbols] - one or multiple symbols separated by comma
-   * @param {Boolean} [requestParameters.getApiCallRateInfo=false] - if api call rate info should be returned, instead of executing the API call
-   * @returns {Promise<*>|["riPub"|"nriPub"|"riPriv"|"nriPriv",number, number]} - Poloniex response or rate and rate limit for the API call
+   * @returns {Promise<*>} - Poloniex response
    */
   getTradesHistory(requestParameters) {
-    const path = '/trades'
-    const params = Poloniex.#cloneObjectExceptKeys(requestParameters, ['getApiCallRateInfo'])
-    return this.#requestAuth('GET', path, params, {}, requestParameters?.getApiCallRateInfo)
+    return this.#requestAuth('GET', '/trades', requestParameters)
   }
 
   /**
@@ -1129,12 +807,10 @@ export default class Poloniex {
    *
    * @param {Object} requestParameters
    * @param {String} requestParameters.id - the associated order's id (order's clientOrderId is not supported)
-   * @param {Boolean} [requestParameters.getApiCallRateInfo=false] - if api call rate info should be returned, instead of executing the API call
-   * @returns {Promise<*>|["riPub"|"nriPub"|"riPriv"|"nriPriv",number, number]} - Poloniex response or rate and rate limit for the API call
+   * @returns {Promise<*>} - Poloniex response
    */
-  getOrderTrades(requestParameters) {
-    const path = `/orders/${requestParameters.id}/trades`
-    return this.#requestAuth('GET', path, {}, {}, requestParameters?.getApiCallRateInfo)
+  async getOrderTrades(requestParameters) {
+    return this.#requestAuth('GET', `/orders/${requestParameters.id}/trades`, requestParameters, null)
   }
 
   /* Keep the endpoint fixed and give each connection its own Poloniex heartbeat. */

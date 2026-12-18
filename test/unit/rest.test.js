@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { createHmac } from 'node:crypto'
 import { afterEach, beforeEach, describe, it } from 'node:test'
 import axios from 'axios'
+import CryptoJS from 'crypto-js'
 import Poloniex from 'poloniex-api-node'
 
 const symbol = 'BTC_USDT'
@@ -27,6 +28,7 @@ function request(method, path) {
   const [config] = adapter.mock.calls[0].arguments
   assert.equal(config.method, method.toLowerCase())
   assert.equal(config.url, 'https://api.poloniex.com' + path)
+  if (method === 'GET') assert.equal(config.data, undefined)
   return config
 }
 
@@ -49,10 +51,23 @@ describe('Public REST', function () {
     assert.equal(headers.signature, undefined)
   })
 
-  it('passes optional order book parameters in the query', async function () {
-    await polo.getOrderBook({ symbol, limit: 100, scale: '1' })
-    const { params } = request('GET', '/markets/BTC_USDT/orderBook')
-    assert.deepEqual(params, { symbol, limit: 100, scale: '1' })
+  for (const [name, endpoint, query] of [
+    ['getOrderBook', 'orderBook', { limit: 100, scale: '1' }],
+    ['getCandles', 'candles', { interval: 'HOUR_1' }],
+    ['getTrades', 'trades', { limit: 5 }]
+  ]) {
+    it(`${name}() keeps the symbol out of the query`, async function () {
+      const input = Object.freeze({ symbol, ...query })
+      await polo[name](input)
+      assert.deepEqual(request('GET', `/markets/${symbol}/${endpoint}`).params, query)
+    })
+  }
+
+  it('allows a public request without arguments', async function () {
+    const result = polo.getTimestamp()
+    assert.ok(result instanceof Promise)
+    assert.deepEqual(await result, { id: '42' })
+    assert.deepEqual(request('GET', '/timestamp').params, {})
   })
 
   it('preserves transport error messages and codes', async function () {
@@ -77,6 +92,29 @@ describe('Authenticated REST', function () {
     const config = request('GET', '/accounts/42/balances')
     assert.deepEqual(config.params, {})
     checkHeaders(config.headers, `GET\n/accounts/42/balances\nsignTimestamp=${timestamp}`)
+  })
+
+  it('signs an authenticated request without arguments', async function () {
+    const result = polo.getAccountsInfo()
+    assert.ok(result instanceof Promise)
+    await result
+    const config = request('GET', '/accounts')
+    assert.deepEqual(config.params, {})
+    checkHeaders(config.headers, `GET\n/accounts\nsignTimestamp=${timestamp}`)
+  })
+
+  it('keeps cancellation parameters out of the body for a single order', async function () {
+    await polo.cancelOrder({ id: '42', symbol, getApiCallRateInfo: false })
+    const config = request('DELETE', '/orders/42')
+    assert.equal(config.data, '{}')
+    checkHeaders(config.headers, `DELETE\n/orders/42\nsignTimestamp=${timestamp}`)
+  })
+
+  it('excludes the order ID from the query and signature', async function () {
+    await polo.getOrderDetails(Object.freeze({ id: '42' }))
+    const config = request('GET', '/orders/42')
+    assert.deepEqual(config.params, {})
+    checkHeaders(config.headers, `GET\n/orders/42\nsignTimestamp=${timestamp}`)
   })
 
   const transfer = { currency: 'BTC', amount: '1', fromAccount: 'SPOT', toAccount: 'FUTURES' }
@@ -106,8 +144,10 @@ describe('Authenticated REST', function () {
     it(`${name}() signs and sends ${method} ${path}`, async function () {
       const response = name === 'createNewCurrencyAddress' ? { address: 'test-address' } : { id: '42' }
       adapter.mock.mockImplementation(async () => ({ data: response }))
-      const result = await polo[name]({ ...input, getApiCallRateInfo: false })
-      assert.deepEqual(result, response)
+      const options = Object.freeze({ ...input, getApiCallRateInfo: false })
+      const result = polo[name](options)
+      assert.ok(result instanceof Promise)
+      assert.deepEqual(await result, response)
       const config = request(method, path)
       assert.deepEqual(config.params, {})
       assert.equal(config.data, JSON.stringify(body))
@@ -133,78 +173,30 @@ describe('Authenticated REST', function () {
   }
 })
 
-describe('API call rate info', function () {
-  const limits = { riPub: 10, nriPub: 200, riPriv: 10, nriPriv: 50 }
-
-  it('starts all counters at zero and expires each increment after one second', function () {
-    let now = timestamp
-    Date.now.mock.mockImplementation(() => now)
-    for (const key of Object.keys(limits)) {
-      assert.equal(polo.apiCallRates[key], 0)
-      polo.apiCallRates[key] = 10
-    }
-    now += 500
-    for (const key of Object.keys(limits)) {
-      assert.equal(polo.apiCallRates[key], 10)
-      polo.apiCallRates[key] = 20
-    }
-    now += 500
-    for (const key of Object.keys(limits)) assert.equal(polo.apiCallRates[key], 10)
-    now += 500
-    for (const key of Object.keys(limits)) assert.equal(polo.apiCallRates[key], 0)
+describe('v4 rate query migration', function () {
+  it('does not expose the removed properties', function () {
+    assert.equal('apiCallRates' in polo, false)
+    assert.equal('apiCallRateLimits' in polo, false)
   })
 
-  it('replaceOrder() returns no classification for PUT /orders/{id}', function () {
-    // The rate table currently only lists PUT /orders.
-    const result = polo.replaceOrder({ id: '42', getApiCallRateInfo: true })
-    assert.deepEqual(result, [undefined, undefined, undefined])
+  it('rejects legacy queries on every REST method before signing or dispatch', async function (t) {
+    const sign = t.mock.method(CryptoJS, 'HmacSHA256')
+    const options = Object.freeze({ id: '42', symbol, getApiCallRateInfo: true })
+    for (const name of Object.getOwnPropertyNames(Poloniex.prototype)) {
+      if (['constructor', 'newPublicWebSocket', 'newAuthenticatedWebSocket'].includes(name)) continue
+      const result = polo[name](options)
+      assert.ok(result instanceof Promise, name)
+      await assert.rejects(result, /getApiCallRateInfo was removed in version 4/, name)
+    }
+    assert.equal(sign.mock.callCount(), 0)
     assert.equal(adapter.mock.callCount(), 0)
   })
 
-  for (const [name, key, params = {}] of [
-    ['getSymbols', 'riPub'],
-    ['getSymbols', 'nriPub', { symbol }],
-    ['getCurrencies', 'riPub'],
-    ['getCurrencies', 'riPub', { currency: 'BTC' }],
-    ['getTimestamp', 'nriPub'],
-    ['getPrices', 'nriPub'],
-    ['getPrices', 'nriPub', { symbol }],
-    ['getMarkPrice', 'nriPub'],
-    ['getMarkPrice', 'nriPub', { symbol }],
-    ['getMarkPriceComponents', 'nriPub', { symbol }],
-    ['getOrderBook', 'nriPub', { symbol }],
-    ['getCandles', 'nriPub', { symbol, interval: 'HOUR_1' }],
-    ['getTrades', 'riPub', { symbol }],
-    // The generic /markets/{symbol} pattern currently matches /markets/ticker24h first.
-    ['getTicker', 'nriPub'],
-    ['getTicker', 'riPub', { symbol }],
-    ['getCollateralInfo', 'nriPub'],
-    ['getCollateralInfo', 'nriPub', { currency: 'BTC' }],
-    ['getBorrowRatesInfo', 'nriPub'],
-    ['getAccountsInfo', 'nriPriv'],
-    ['getAccountsBalances', 'nriPriv'],
-    ['getAccountsBalances', 'nriPriv', { id: '42' }],
-    ['accountsTransfer', 'nriPriv'],
-    ['getAccountsActivity', 'riPriv'],
-    ['getAccountsTransferRecords', 'riPriv'],
-    ['getFeeInfo', 'riPriv'],
-    ['getSubaccountsInfo', 'nriPriv'],
-    ['getSubaccountsBalances', 'riPriv'],
-    ['subaccountsTransfer', 'riPriv'],
-    ['getSubaccountsTransferRecords', 'riPriv'],
-    ['getDepositAddresses', 'riPriv'],
-    ['createNewCurrencyAddress', 'riPriv'],
-    ['withdrawCurrency', 'riPriv'],
-    ['getMarginAccountInfo', 'nriPriv'],
-    ['getMarginBorrowStatus', 'nriPriv'],
-    ['getMarginMaxSize', 'nriPriv', { symbol }],
-    ['createOrder', 'nriPriv', order],
-    ['createBatchOrders', 'riPriv', { orders: [order] }]
-  ]) {
-    it(`${name}(${Object.keys(params).join(', ')}) reports ${key} without making a request`, function () {
-      polo.apiCallRates[key] = 3
-      assert.deepEqual(polo[name]({ ...params, getApiCallRateInfo: true }), [key, 3, limits[key]])
-      assert.equal(adapter.mock.callCount(), 0)
-    })
-  }
+  it('blocks truthy options even when inherited or non-enumerable', async function () {
+    const options = Object.create({ getApiCallRateInfo: 'yes' })
+    await assert.rejects(polo.withdrawCurrency(options), /getApiCallRateInfo/)
+    const cancel = Object.defineProperty({ id: '42' }, 'getApiCallRateInfo', { value: 1 })
+    await assert.rejects(polo.cancelOrder(cancel), /getApiCallRateInfo/)
+    assert.equal(adapter.mock.callCount(), 0)
+  })
 })
