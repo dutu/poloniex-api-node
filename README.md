@@ -222,91 +222,58 @@ Example output:
  * [`getOrderTrades`](https://docs.poloniex.com/#authenticated-endpoints-trades-trades-by-order-id) - get a list of all trades for an order specified by its orderId
 
 
-## Websocket API
+## WebSocket API
 
-The module uses [forever-websocket](https://github.com/dutu/forever-websocket) to connect to Poloniex websocket server.  
-`ForeverWebSocket` extends [`WebSocket`](https://github.com/websockets/ws/blob/master/doc/ws.md#class-websocket), and in additions supports:
-* automatic reconnection
-* configurable reconnecting timers
-* configurable timeouts and reconnects when no message received
-* automatic pings to keep connection alive
+`newPublicWebSocket(options)` and `newAuthenticatedWebSocket(options)` return a
+`ForeverWebSocket` and connect immediately by default. Both send `{"event":"ping"}`
+every 20 seconds. Supply a custom `ping` object to replace the heartbeat or
+`ping: null` to disable it.
 
-### Connection
+Options such as `timeout` and `connectTimeout` pass through to
+[forever-websocket](https://github.com/dutu/forever-websocket#constructor).
+See its documentation for configuration details and defaults. The wrapper selects
+the Poloniex endpoint and ignores `createWebSocket`, `createConnection` and
+`followRedirects`. Use `reconnect: null` to disable automatic reconnection.
 
-* `newPublicWebSocket(options)` - establishes a WebSocket connection for public channels  
-* `newAuthenticatedWebSocket(options)` - establishes a WebSocket connection for authenticated channels
-
-`options` parameter properties (check [`ForeverWebSocket`](https://github.com/dutu/forever-websocket) for additional explanations):
-
-Property name | Type            | Attributes | Default                                                                     | Description
---------------|-----------------|------------|-----------------------------------------------------------------------------|--------------
-`reconnect` | object or `null` | optional | `{ factor: 1.5, initialDelay: 50, maxDelay: 10000, randomizeDelay: false }` | Reconnecting parameters. Defaults to exponential backoff strategy 
-`timeout` | number          | optional | no timeout	                                                                 | Timeout in milliseconds after which the websockets reconnects when no messages are received
-
-`newPublicWebSocket()` and `newAuthenticatedWebSocket()` return a `ForeverWebSocket` instance.
-
-#### Ping
-Ping function is activated by default, ping requests are issued every 30 seconds to keep the connection alive.
-```javascript
-{
-"event": "ping"
-}
-```
+Your application must subscribe to channels on each connection, including after
+a reconnect, and recover any missed data.
 
 ### Public channels
-See https://docs.poloniex.com/#public-channels
 
-Example:
-```javascript
-import Poloniex from 'poloniex-api-node'
-const poloniex = new Poloniex()
-
-// Create a new WebSocket connected to public endpoint. The WebSocket should not reconnect if disconnected. 
-const ws = poloniex.newPublicWebSocket({ reconnect: null })
-
-// Specify event handlers
-ws.on('open', () => console.log('Websocket connection open'))
-ws.on('message', (data) => console.log('Websocket data received'))
-ws.on('error', () => console.log('Websocket error'))
-ws.on('close', () => console.log('Websocket connection closed'))
-```
-
-
-### Authenticated channels
-See https://docs.poloniex.com/#authenticated-channels
-
-When `newAuthenticatedWebSocket()` is used to open a WebSocket connection to access private channels, the authentication `auth` message is automatically sent to Poloniex immediately after the WebSocket connection is open.
-Subscriptions for authentication channels can be sent after poloniex server responds with successful authentication confirmation:
-```javascript
-{
-  "data":  {
-    "success": true,
-    "ts": 1645597033915
-  },
-  "channel": "auth"
-}
-```
-
-Example: 
+Set `automaticOpen: false` to defer connecting until you call `connect()`.
+Subscribe to [public channels](https://docs.poloniex.com/#public-channels) on each `open`.
 
 ```js
 import Poloniex from 'poloniex-api-node'
-const poloniex = new Poloniex({ apiKey: 'myKey', apiSecret: 'mySecret' })
 
-// Create a new WebSocket connected to private endpoint. 
-const ws = poloniex.newAuthenticatedWebSocket()
+const ws = new Poloniex().newPublicWebSocket({
+  automaticOpen: false,
+  ping: { interval: 15000, data: { event: 'ping' } }
+})
+ws.on('error', () => console.error('Public WebSocket error'))
+ws.on('open', () => {
+  ws.send({ event: 'subscribe', channel: ['symbols'], symbols: ['BTC_USDT'] })
+})
+await ws.connect()
+```
 
-// Specify event handlers
-ws.on('open', () => console.log('Websocket connection open'))
-ws.on('message', (data) => {
-  // if 'auth` message is received and authentication is sucessfull, send subscribe message 
-  if (data.channel === 'auth' && data.data.success) {
-    ws.send({
-      event: 'subscribe',
-      channel: ['orders'],
-      symbols: ['all']
-    })
-  }  
+### Authenticated channels
+
+The wrapper sends a freshly signed authentication request on every open, including
+after reconnection. Wait for successful authentication before subscribing to
+[private channels](https://docs.poloniex.com/#authenticated-channels).
+
+```js
+import Poloniex from 'poloniex-api-node'
+
+const { apiKey, apiSecret } = process.env
+const ws = new Poloniex({ apiKey, apiSecret }).newAuthenticatedWebSocket()
+ws.on('error', () => console.error('Private WebSocket error'))
+ws.on('message', data => {
+  const message = JSON.parse(data)
+  if (message.channel === 'auth' && message.data?.success === true) {
+    ws.send({ event: 'subscribe', channel: ['balances'] })
+  }
 })
 ```
 

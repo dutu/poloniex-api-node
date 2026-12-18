@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict'
 import { on } from 'node:events'
 
-// The default 30s ping can coincide with a remote close. Test that
-// interval with a mock clock and use a shorter one for live exchanges.
+// Keep live tests short. Unit tests check the production interval with a mock clock.
 const pingInterval = 2000
 const closeTimeout = 3000
 

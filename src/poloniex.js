@@ -1137,100 +1137,50 @@ export default class Poloniex {
     return this.#requestAuth('GET', path, {}, {}, requestParameters?.getApiCallRateInfo)
   }
 
-  /**
-   * Creates a new WebSocket for public channels.
-   *
-   * @param {Object} options
-   * @param {object} [options.reconnect] - Optional parameter for reconnecting. If parameter property is missing or `null`, no reconnection will reoccur
-   * @param {number} [options.reconnect.factor=1.5] - Multiplicative factor for exponential backoff strategy.
-   * @param {number} [options.reconnect.initialDelay=50] - Defaults to 50 ms
-   * @param {number} [options.reconnect.maxDelay=10000] - Defaults to 10000 ms
-   * @param {boolean} [options.reconnect.randomizeDelay=false] - Range of randomness and must be between 0 and 1. By default, no randomisation is applied
-   * @param {number} [options.timeout] - timeout in milliseconds after which the websockets reconnects when no messages are received. Defaults to no timeout.
-   * @returns {ForeverWebSocket} - a WebSocket
-   */
-  newPublicWebSocket(options= {}) {
-    const automaticOpen = options.automaticOpen === undefined || options.automaticOpen
-    const reconnect = options.reconnect === undefined ? {} : options.reconnect
-    const timeout = options.timeout
-    const ping = options.ping || {
-      interval: 30000,
-      data: { event: 'ping' }
+  /* Keep the endpoint fixed and give each connection its own Poloniex heartbeat. */
+  #createWebSocket(url, options, debug) {
+    const { createWebSocket, createConnection, followRedirects, ...connectionOptions } = options
+    // An explicit undefined would suppress forever-websocket's automatic open.
+    if (connectionOptions.automaticOpen === undefined) delete connectionOptions.automaticOpen
+    if (connectionOptions.ping === undefined) {
+      connectionOptions.ping = { interval: 20000, data: { event: 'ping' } }
     }
+    const ws = new ForeverWebSocket(url, connectionOptions)
 
-    const ws = new ForeverWebSocket(Poloniex.#baseUrl.wsPublic, undefined, { automaticOpen, reconnect, timeout, ping })
-
-    if (dbg_wsPub.enabled) {
-      ws.send = function (data) {
-        dbg_wsPub('send: ', data)
-        ForeverWebSocket.prototype.send.call(this, data)
+    if (debug.enabled) {
+      // An 'error' listener would suppress unhandled socket errors in debug mode.
+      for (const event of ['open', 'close', 'connectTimeout', 'timeout', 'reconnected']) {
+        ws.on(event, () => debug(event))
       }
-
-      ws.on('open', (data) => {
-        dbg_wsPub(`open`)
-      })
-
-      ws.on('message', (data) => {
-        dbg_wsPub('message: ', data.toString())
-      })
-
-      ws.on('error', (data) => {
-        dbg_wsPub('error: ', data.toString())
-      })
-
-      ws.on('close', (code, reason) => {
-        dbg_wsPub('close: ', code, reason.toString())
-      })
     }
 
     return ws
   }
 
   /**
-   * Creates a new WebSocket for authenticated channels.
+   * Connects to public channels. Sends a JSON ping every 20 seconds by default.
    *
-   * @param {Object} options
-   * @param {object} [options.reconnect] - Optional parameter for reconnecting. If parameter property is missing or `null`, no reconnection will reoccur
-   * @param {number} [options.reconnect.factor=1.5] - Multiplicative factor for exponential backoff strategy.
-   * @param {number} [options.reconnect.initialDelay=50] - Defaults to 50 ms
-   * @param {number} [options.reconnect.maxDelay=10000] - Defaults to 10000 ms
-   * @param {boolean} [options.reconnect.randomizeDelay=false] - Range of randomness and must be between 0 and 1. By default, no randomisation is applied
-   * @param {number} [options.timeout] - timeout in milliseconds after which the websockets reconnects when no messages are received. Defaults to no timeout.
-   * @returns {ForeverWebSocket} - a WebSocket
+   * @param {Object} [options] - Connection options forwarded to forever-websocket.
+   * @returns {ForeverWebSocket} Public WebSocket instance.
+   * @example
+   * const ws = poloniex.newPublicWebSocket({ automaticOpen: false })
+   * await ws.connect()
+   */
+  newPublicWebSocket(options = {}) {
+    return this.#createWebSocket(Poloniex.#baseUrl.wsPublic, options, dbg_wsPub)
+  }
+
+  /**
+   * Connects to private channels and authenticates on every open, including reconnects.
+   * Sends a JSON ping every 20 seconds by default.
+   *
+   * @param {Object} [options] - Connection options forwarded to forever-websocket.
+   * @returns {ForeverWebSocket} Private WebSocket instance.
+   * @example
+   * const ws = poloniex.newAuthenticatedWebSocket({ reconnect: null })
    */
   newAuthenticatedWebSocket(options = {}) {
-    const automaticOpen = options.automaticOpen === undefined || options.automaticOpen
-    const reconnect = options.reconnect === undefined ? {} : options.reconnect
-    const timeout = options.timeout
-    const ping = options.ping || {
-      interval: 30000,
-      data: { event: 'ping' }
-    }
-
-    const ws = new ForeverWebSocket(Poloniex.#baseUrl.wsPrivate, undefined, { automaticOpen, reconnect, timeout, ping })
-
-    if (dbg_wsAuth.enabled) {
-      ws.send = function (data) {
-        dbg_wsAuth('send: ', data)
-        ForeverWebSocket.prototype.send.call(this, data)
-      }
-
-      ws.on('open', (data) => {
-        dbg_wsAuth(`open`)
-      })
-
-      ws.on('message', (data) => {
-        dbg_wsAuth('message: ', data.toString())
-      })
-
-      ws.on('error', (data) => {
-        dbg_wsAuth('error: ', data.toString())
-      })
-
-      ws.on('close', (code, reason) => {
-        dbg_wsAuth('close: ', code, reason.toString())
-      })
-    }
+    const ws = this.#createWebSocket(Poloniex.#baseUrl.wsPrivate, options, dbg_wsAuth)
 
     ws.on('open', () => {
       const headers = Poloniex.#getRequestHeaders('GET', '/ws', {}, null, this.#apiKey, this.#apiSecret)

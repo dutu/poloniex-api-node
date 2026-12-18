@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict'
 import { createHmac } from 'node:crypto'
 import { EventEmitter, once } from 'node:events'
+import https from 'node:https'
 import { beforeEach, describe, it } from 'node:test'
 import { scheduler } from 'node:timers/promises'
+import { stripVTControlCharacters } from 'node:util'
 import Debug from 'debug'
 import { ForeverWebSocket } from 'forever-websocket'
 import Poloniex from 'poloniex-api-node'
@@ -12,7 +14,7 @@ const publicChannel = { channel: 'symbols', symbol: 'BTC_USDT' }
 const privateChannel = { channel: 'balances', authenticate: true }
 
 // Keep the real connection managers and event forwarding in forever-websocket.
-function mockSocket(t, ws) {
+function createSocket(t) {
   const socket = new EventEmitter()
   socket.addEventListener = (event, listener, options) => {
     if (options?.once) socket.once(event, listener)
@@ -27,6 +29,15 @@ function mockSocket(t, ws) {
     socket.emit('close', 1000, Buffer.alloc(0))
   })
   socket.terminate = t.mock.fn(() => socket.close())
+  socket.open = () => {
+    socket.readyState = 1
+    socket.emit('open')
+  }
+  return socket
+}
+
+function mockSocket(t, ws) {
+  const socket = createSocket(t)
   const createWebSocket = t.mock.fn(() => socket)
   ws.updateOptions({ createWebSocket })
 
@@ -42,8 +53,7 @@ function mockSocket(t, ws) {
   const connect = ws.connect.bind(ws)
   t.mock.method(ws, 'connect', async () => {
     await connect()
-    socket.readyState = 1
-    socket.emit('open')
+    socket.open()
   })
   return socket
 }
@@ -55,40 +65,153 @@ describe('WebSocket initialization', function () {
     polo.newPublicWebSocket()
     polo.newAuthenticatedWebSocket()
     assert.equal(connect.mock.callCount(), 2)
+    polo.newPublicWebSocket({ automaticOpen: undefined })
     const pub = polo.newPublicWebSocket(socketOptions)
     const auth = polo.newAuthenticatedWebSocket(socketOptions)
-    assert.equal(connect.mock.callCount(), 2)
+    assert.equal(connect.mock.callCount(), 3)
     assert.equal(pub.readyState, undefined)
     assert.equal(auth.readyState, undefined)
     assert.equal(pub.url, 'wss://ws.poloniex.com/ws/public')
     assert.equal(auth.url, 'wss://ws.poloniex.com/ws/private')
   })
 
-  it('sends the default public heartbeat after 30 seconds and stops on close', async function (t) {
+  it('forwards handshake options while keeping the private endpoint fixed', async function (t) {
+    const request = t.mock.method(https, 'request', () => {
+      throw new Error('Stop before opening a network connection')
+    })
+    const factory = t.mock.fn()
+    const ws = new Poloniex().newAuthenticatedWebSocket({
+      automaticOpen: false, reconnect: null, handshakeTimeout: 2500,
+      createWebSocket: factory, createConnection: factory, followRedirects: true
+    })
+    await ws.connect()
+    assert.equal(factory.mock.callCount(), 0)
+    assert.equal(request.mock.callCount(), 1)
+    const [options] = request.mock.calls[0].arguments
+    assert.equal(options.host, 'ws.poloniex.com')
+    assert.equal(options.path, '/ws/private')
+    assert.equal(options.timeout, 2500)
+    assert.equal(options.followRedirects, false)
+    assert.notEqual(options.createConnection, factory)
+  })
+
+  it('sends only the default heartbeat on public connections and stops on close', async function (t) {
     t.mock.timers.enable({ apis: ['setInterval', 'setTimeout'] })
     const ws = new Poloniex().newPublicWebSocket({ automaticOpen: false })
     const socket = mockSocket(t, ws)
-    try {
-      await ws.connect()
-      t.mock.timers.tick(29999)
-      assert.equal(socket.send.mock.callCount(), 0)
-      t.mock.timers.tick(1)
-      assert.equal(socket.send.mock.callCount(), 1)
-      assert.deepEqual(JSON.parse(socket.send.mock.calls[0].arguments[0]), { event: 'ping' })
-    } finally {
-      ws.close()
-    }
+    await ws.connect()
+    t.mock.timers.tick(19999)
+    assert.equal(socket.send.mock.callCount(), 0)
+    t.mock.timers.tick(1)
+    assert.equal(socket.send.mock.callCount(), 1)
+    assert.deepEqual(JSON.parse(socket.send.mock.calls[0].arguments[0]), { event: 'ping' })
+    ws.close()
     t.mock.timers.tick(60000)
     assert.equal(socket.send.mock.callCount(), 1)
+  })
+
+  it('forwards custom ping and inactivity timeout without changing caller options', async function (t) {
+    t.mock.timers.enable({ apis: ['setInterval', 'setTimeout'] })
+    const options = Object.freeze({
+      automaticOpen: false, reconnect: null, timeout: 1500,
+      ping: Object.freeze({ interval: 1000, data: { event: 'custom' } })
+    })
+    const ws = new Poloniex().newPublicWebSocket(options)
+    const socket = mockSocket(t, ws)
+    await ws.connect()
+    t.mock.timers.tick(1000)
+    assert.equal(socket.send.mock.callCount(), 1)
+    assert.deepEqual(JSON.parse(socket.send.mock.calls[0].arguments[0]), options.ping.data)
+    t.mock.timers.tick(500)
+    assert.equal(socket.close.mock.callCount(), 1)
+    t.mock.timers.tick(60000)
+    assert.equal(ws.connect.mock.callCount(), 1)
+  })
+
+  it('forwards connectTimeout for deferred connections', async function (t) {
+    t.mock.timers.enable({ apis: ['setTimeout'] })
+    const ws = new Poloniex().newPublicWebSocket({ automaticOpen: false, connectTimeout: 500, reconnect: null })
+    const socket = createSocket(t)
+    ws.updateOptions({ createWebSocket: () => socket })
+    await ws.connect()
+    t.mock.timers.tick(500)
+    assert.equal(socket.terminate.mock.callCount(), 1)
+  })
+
+  it('signs once per private connection and restores the default heartbeat after reconnect', async function (t) {
+    t.mock.timers.enable({ apis: ['Date', 'setInterval', 'setTimeout'], now: 1700000000000 })
+    const polo = new Poloniex({ apiKey: 'test-key', apiSecret: 'test-secret' })
+    const ws = polo.newAuthenticatedWebSocket({
+      automaticOpen: false, reconnect: { initialDelay: 100, randomizeDelay: false }
+    })
+    const first = createSocket(t)
+    const second = createSocket(t)
+    const createWebSocket = t.mock.fn(() => second)
+    createWebSocket.mock.mockImplementationOnce(() => first)
+    ws.updateOptions({ createWebSocket })
+    await ws.connect()
+    first.open()
+    first.close()
+    t.mock.timers.tick(100)
+    await scheduler.yield()
+    second.open()
+
+    for (const [socket, signTimestamp] of [[first, 1700000000000], [second, 1700000000100]]) {
+      const signature = createHmac('sha256', 'test-secret')
+        .update(`GET\n/ws\nsignTimestamp=${signTimestamp}`).digest('base64')
+      assert.equal(socket.send.mock.callCount(), 1)
+      assert.deepEqual(JSON.parse(socket.send.mock.calls[0].arguments[0]), {
+        event: 'subscribe', channel: ['auth'], params: { key: 'test-key', signTimestamp, signature }
+      })
+    }
+    t.mock.timers.tick(19999)
+    assert.equal(second.send.mock.callCount(), 1)
+    t.mock.timers.tick(1)
+    assert.deepEqual(JSON.parse(second.send.mock.calls[1].arguments[0]), { event: 'ping' })
+    ws.close()
+    t.mock.timers.tick(60000)
+    assert.equal(createWebSocket.mock.callCount(), 2)
+  })
+
+  it('disables the default heartbeat with ping: null', async function (t) {
+    t.mock.timers.enable({ apis: ['setInterval', 'setTimeout'] })
+    const ws = new Poloniex().newPublicWebSocket({ automaticOpen: false, ping: null })
+    const socket = mockSocket(t, ws)
+    await ws.connect()
+    t.mock.timers.tick(60000)
+    assert.equal(socket.send.mock.callCount(), 0)
+    ws.close()
+  })
+
+  it('logs only lifecycle events without replacing send or handling errors', async function (t) {
+    const namespaces = Debug.disable()
+    t.after(() => Debug.enable(namespaces))
+    const polo = new Poloniex({ apiKey: 'test-key', apiSecret: 'test-secret' })
+    assert.deepEqual(polo.newPublicWebSocket(socketOptions).eventNames(), [])
+    Debug.enable('plx:ws:*')
+    const log = t.mock.method(Debug, 'log', () => {})
+    for (const ws of [polo.newPublicWebSocket(socketOptions), polo.newAuthenticatedWebSocket(socketOptions)]) {
+      assert.equal(ws.send, ForeverWebSocket.prototype.send)
+      const socket = mockSocket(t, ws)
+      await ws.connect()
+      ws.send({ event: 'subscribe', channel: ['orders'] })
+      socket.message({ channel: 'balances', data: 'sensitive' })
+      assert.throws(() => socket.emit('error', new Error('sensitive')), /sensitive/)
+      socket.readyState = 3
+      socket.emit('close', 1000, Buffer.from('sensitive'))
+    }
+    const messages = log.mock.calls.map(call => stripVTControlCharacters(call.arguments.join(' ')))
+    assert.equal(messages.length, 4)
+    for (const [index, label] of ['pub open', 'pub close', 'auth open', 'auth close'].entries()) {
+      assert.ok(messages[index].includes('plx:ws:' + label))
+    }
+    assert.doesNotMatch(messages.join(' '), /test-key|test-secret|signature|subscribe|orders|balances|sensitive/)
   })
 })
 
 describe('WebSocket scenarios', function () {
   beforeEach(function (t) {
     t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] })
-    const namespaces = Debug.disable()
-    Debug.enable(namespaces + ',-plx:ws:auth')
-    t.after(() => Debug.enable(namespaces))
   })
 
   it('ignores unrelated messages and closes after subscription and pong', async function (t) {
