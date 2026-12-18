@@ -247,8 +247,8 @@ See its documentation for configuration details and defaults. The wrapper select
 the Poloniex endpoint and ignores `createWebSocket`, `createConnection` and
 `followRedirects`. Use `reconnect: null` to disable automatic reconnection.
 
-Your application must subscribe to channels on each connection, including after
-a reconnect, and recover any missed data.
+Send Poloniex commands with `ws.send()`, which serializes JavaScript objects to
+JSON.
 
 ### Public channels
 
@@ -288,6 +288,48 @@ ws.on('message', data => {
   }
 })
 ```
+
+### Subscription management
+
+Use the following commands on an open connection. Your application must restore
+its subscriptions after each reconnect. For private channels, wait for a
+successful authentication response on the new connection before subscribing.
+See [Poloniex subscription commands](https://api-docs.poloniex.com/spot/websocket/#subscriptions).
+
+```js
+ws.send({ event: 'subscribe', channel: ['book_lv2'], symbols: ['BTC_USDT'] })
+ws.send({ event: 'unsubscribe', channel: ['book_lv2'], symbols: ['BTC_USDT'] })
+ws.send({ event: 'unsubscribe_all' })
+ws.send({ event: 'list_subscriptions' })
+```
+
+### Trading requests
+
+After the private WebSocket authenticates successfully, send a request with an
+`event` (`createOrder`, `cancelOrders`, or `cancelAllOrders`) and a `params`
+object containing the corresponding REST operation's parameters. Use the optional
+string `id` to match replies to requests in your application's `message` handler.
+See [Poloniex WebSocket trading requests](https://api-docs.poloniex.com/spot/websocket/trade-request).
+
+```js
+ws.send({
+  event: 'createOrder',
+  params: { symbol: 'BTC_USDT', side: 'BUY', type: 'LIMIT', price: '40000', quantity: '0.001' },
+  id: 'request-1'
+})
+```
+
+Do not automatically replay trading requests after reconnecting. The exchange may
+have executed a request even if your application received no reply.
+
+### Order book management
+
+The wrapper delivers exchange messages unchanged through the `message` event.
+For `book_lv2`, your application must initialize or replace its local book from
+each snapshot and apply incremental updates in sequence. For each symbol, check
+that each update's `lastId` matches the previous message's `id`. After a gap or
+reconnect, discard the stale book, resubscribe, and wait for a fresh snapshot
+before applying more updates. See [Poloniex Book Level 2](https://api-docs.poloniex.com/spot/websocket/market-data#book-level-2).
 
 # Contributors
 
