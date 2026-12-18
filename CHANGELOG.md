@@ -26,6 +26,8 @@
 
 **Spot REST** — Added `getAccountsInterestHistory()` for margin interest records and `withdrawCurrencyV2()` for on-chain withdrawals and transfers to Poloniex or HTX accounts. See [Authenticated API Methods](README.md#authenticated-api-methods).
 
+**Spot REST** — Added `getCurrenciesV2()` for per-network currency metadata, with an optional currency symbol for a single-currency lookup. See [Public API Methods](README.md#public-api-methods).
+
 **Development** — The repository now uses npm with `package-lock.json` instead of Yarn PnP. Install dependencies with `npm ci` and run the JavaScript in `src/` directly; there is no build step.
 
 ## Earlier releases

@@ -56,6 +56,27 @@ describe('Public REST', function () {
     assert.equal(headers.signTimestamp, undefined)
   })
 
+  it('getCurrenciesV2() lists currencies without arguments or authentication', async function () {
+    const currencies = [{ coin: 'USDT', networkList: [{ blockchain: 'TRX' }] }]
+    adapter.mock.mockImplementation(async () => ({ data: currencies }))
+    assert.deepEqual(await polo.getCurrenciesV2(), currencies)
+    const { headers, params } = request('GET', '/v2/currencies')
+    assert.deepEqual(params, {})
+    assert.equal(headers.key, undefined)
+    assert.equal(headers.signature, undefined)
+  })
+
+  it('getCurrenciesV2() puts the requested currency in the path only', async function () {
+    const currency = { coin: 'USDT', networkList: [{ blockchain: 'TRX' }] }
+    adapter.mock.mockImplementation(async () => ({ data: currency }))
+    const options = Object.freeze({ currency: 'USDT', getApiCallRateInfo: false })
+    assert.deepEqual(await polo.getCurrenciesV2(options), currency)
+    const { headers, params } = request('GET', '/v2/currencies/USDT')
+    assert.deepEqual(params, {})
+    assert.equal(headers.key, undefined)
+    assert.equal(headers.signature, undefined)
+  })
+
   for (const [name, endpoint, query] of [
     ['getOrderBook', 'orderBook', { limit: 100, scale: '1' }],
     ['getCandles', 'candles', { interval: 'HOUR_1' }],

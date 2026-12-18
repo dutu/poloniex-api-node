@@ -194,6 +194,18 @@ export default class Poloniex {
   }
 
   /**
+   * Get v2 currency information, including per-network metadata.
+   *
+   * @param {Object} [requestParameters]
+   * @param {String} [requestParameters.currency] - a single currency symbol
+   * @returns {Promise<*>} - Poloniex response
+   */
+  getCurrenciesV2(requestParameters) {
+    const path = ['/v2/currencies', requestParameters?.currency].filter(Boolean).join('/')
+    return this.#requestPub(path, requestParameters, 'currency')
+  }
+
+  /**
    * Get current server time.
    *
    * @returns {Promise<*>} - Poloniex response

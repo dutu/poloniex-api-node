@@ -143,6 +143,7 @@ cancellation, transfer, or withdrawal.
 #### Reference Data
 * [`getSymbols`](https://api-docs.poloniex.com/spot/api/public/reference-data#symbol-information) - get symbols and their trade info
 * [`getCurrencies`](https://api-docs.poloniex.com/spot/api/public/reference-data#currency-information) - get supported currencies
+* [`getCurrenciesV2`](https://api-docs.poloniex.com/spot/api/public/reference-data#currencyv2-information) - get currencies with per-network metadata. Call `getCurrenciesV2()` for all currencies or `getCurrenciesV2({ currency: 'USDT' })` for one.
 * [`getTimestamp`](https://api-docs.poloniex.com/spot/api/public/reference-data#system-timestamp) - get current server time
 
 #### Market Data
