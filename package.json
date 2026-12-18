@@ -37,7 +37,6 @@
   "homepage": "https://github.com/dutu/poloniex-api-node",
   "dependencies": {
     "axios": "^1.22.0",
-    "crypto-js": "^4.2.0",
     "debug": "^4.4.3",
     "forever-websocket": "^1.1.0"
   }

@@ -1,7 +1,7 @@
 /** @module poloniex-api-node */
 
+import { createHmac } from 'node:crypto'
 import axios from 'axios'
-import CryptoJS from 'crypto-js'
 import Debug from 'debug'
 import { ForeverWebSocket } from 'forever-websocket'
 
@@ -74,7 +74,7 @@ export default class Poloniex {
     const input = Poloniex.#prepareParameters(requestParameters, pathKey)
     const params = method === 'GET' ? input : {}
     const body = method === 'GET' ? undefined : input
-    const headers = Poloniex.#getRequestHeaders(method, path, params, body, this.#apiKey, this.#apiSecret)
+    const headers = this.#getRequestHeaders(method, path, input)
     return this.#sendRequest(method, path, params, body, headers)
   }
 
@@ -92,45 +92,27 @@ export default class Poloniex {
   }
 
   /* Generate signed request headers. */
-  static #getRequestHeaders(method, path, params, body, apiKey, apiSecret) {
+  #getRequestHeaders(method, path, input = {}) {
     const timestamp = Date.now()
-    // Composes the parameters string: the timestamp parameter and the list of parameters, sorted by ASCII order and delimited by &. All parameters are URL/UTF-8 encoded (i.e. space is encoded as "%20").
-    const composeParamString = function (params, timestamp) {
-      const values = [`signTimestamp=${timestamp}`]
-      Object.entries(params).forEach(([k, v]) => values.push(`${k}=${encodeURIComponent(v)}`))
-      return values.sort().join("&")
-    }
-
-    // Composes the body string. signTimestamp needs to be added, even if there is no body
-    const composeBodyString = function (body, timestamp) {
-      if (Object.keys(body).length > 0) {
-        return `requestBody=${JSON.stringify(body)}` + `&signTimestamp=${timestamp}`
-      } else {
-        return `signTimestamp=${timestamp}`
+    let requestString = `signTimestamp=${timestamp}`
+    if (method === 'GET') {
+      const values = [requestString]
+      for (const [key, value] of Object.entries(input)) {
+        values.push(`${key}=${encodeURIComponent(value)}`)
       }
+      requestString = values.sort().join('&')
+    } else if (Object.keys(input).length > 0) {
+      requestString = `requestBody=${JSON.stringify(input)}&${requestString}`
     }
 
-    // Generates the digital signature
-    const sign = function sign(method, path, requestString, apiSecret) {
-      const payload = method + "\n" + path + "\n" + requestString
-      const hmacData = CryptoJS.HmacSHA256(payload, apiSecret)
-      return CryptoJS.enc.Base64.stringify(hmacData)
-    }
-
-    let requestString
-    if (method === 'DELETE' || method === 'POST' || method === 'PUT') {
-      requestString = composeBodyString(body, timestamp)
-    } else {
-      requestString = composeParamString(params, timestamp)
-    }
-
-    const signature = sign(method, path, requestString, apiSecret)
+    const payload = `${method}\n${path}\n${requestString}`
+    const signature = createHmac('sha256', this.#apiSecret).update(payload).digest('base64')
     return {
-      "Content-Type": "application/json",
-      "key": apiKey,
-      'signatureMethod': 'HmacSHA256',
-      "signature": signature,
-      "signTimestamp": timestamp
+      'Content-Type': 'application/json',
+      key: this.#apiKey,
+      signatureMethod: 'HmacSHA256',
+      signature,
+      signTimestamp: timestamp
     }
   }
 
@@ -859,7 +841,7 @@ export default class Poloniex {
     const ws = this.#createWebSocket(Poloniex.#baseUrl.wsPrivate, options, dbg_wsAuth)
 
     ws.on('open', () => {
-      const headers = Poloniex.#getRequestHeaders('GET', '/ws', {}, null, this.#apiKey, this.#apiSecret)
+      const headers = this.#getRequestHeaders('GET', '/ws')
       ws.send({
         event: "subscribe",
         channel: ["auth"],

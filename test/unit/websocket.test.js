@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict'
-import { createHmac } from 'node:crypto'
 import { EventEmitter, once } from 'node:events'
 import https from 'node:https'
 import { beforeEach, describe, it } from 'node:test'
@@ -12,6 +11,13 @@ import { checkWebSocket, socketOptions } from '../helpers/websocket.js'
 
 const publicChannel = { channel: 'symbols', symbol: 'BTC_USDT' }
 const privateChannel = { channel: 'balances', authenticate: true }
+// Precomputed for GET\n/ws\nsignTimestamp=<timestamp> on open and reconnect.
+const initialAuth = {
+  key: 'test-key', signTimestamp: 1700000000000, signature: 'DsLesOsJLFNuHs8UZAbKMbf9V+ZKGdiIVdarvMouM54='
+}
+const reconnectAuth = {
+  key: 'test-key', signTimestamp: 1700000000100, signature: 'pWCIU7bltupNZieQccAdoSI7RfkK+R+QWkYWSYlZD2k='
+}
 
 // Keep the real connection managers and event forwarding in forever-websocket.
 function createSocket(t) {
@@ -139,7 +145,7 @@ describe('WebSocket initialization', function () {
   })
 
   it('signs once per private connection and restores the default heartbeat after reconnect', async function (t) {
-    t.mock.timers.enable({ apis: ['Date', 'setInterval', 'setTimeout'], now: 1700000000000 })
+    t.mock.timers.enable({ apis: ['Date', 'setInterval', 'setTimeout'], now: initialAuth.signTimestamp })
     const polo = new Poloniex({ apiKey: 'test-key', apiSecret: 'test-secret' })
     const ws = polo.newAuthenticatedWebSocket({
       automaticOpen: false, reconnect: { initialDelay: 100, randomizeDelay: false }
@@ -156,12 +162,10 @@ describe('WebSocket initialization', function () {
     await scheduler.yield()
     second.open()
 
-    for (const [socket, signTimestamp] of [[first, 1700000000000], [second, 1700000000100]]) {
-      const signature = createHmac('sha256', 'test-secret')
-        .update(`GET\n/ws\nsignTimestamp=${signTimestamp}`).digest('base64')
+    for (const [socket, params] of [[first, initialAuth], [second, reconnectAuth]]) {
       assert.equal(socket.send.mock.callCount(), 1)
       assert.deepEqual(JSON.parse(socket.send.mock.calls[0].arguments[0]), {
-        event: 'subscribe', channel: ['auth'], params: { key: 'test-key', signTimestamp, signature }
+        event: 'subscribe', channel: ['auth'], params
       })
     }
     t.mock.timers.tick(19999)
@@ -233,8 +237,7 @@ describe('WebSocket scenarios', function () {
   })
 
   it('authenticates on open before subscribing to balances', async function (t) {
-    const signTimestamp = 1700000000000
-    t.mock.method(Date, 'now', () => signTimestamp)
+    t.mock.method(Date, 'now', () => initialAuth.signTimestamp)
     const polo = new Poloniex({ apiKey: 'test-key', apiSecret: 'test-secret' })
     const ws = polo.newAuthenticatedWebSocket(socketOptions)
     const socket = mockSocket(t, ws)
@@ -246,10 +249,8 @@ describe('WebSocket scenarios', function () {
       })
     })
     await checkWebSocket(ws, t.signal, privateChannel)
-    const signature = createHmac('sha256', 'test-secret')
-      .update(`GET\n/ws\nsignTimestamp=${signTimestamp}`).digest('base64')
     assert.deepEqual(socket.send.mock.calls.map(call => JSON.parse(call.arguments[0])), [
-      { event: 'subscribe', channel: ['auth'], params: { key: 'test-key', signTimestamp, signature } },
+      { event: 'subscribe', channel: ['auth'], params: initialAuth },
       { event: 'subscribe', channel: ['balances'] }
     ])
   })

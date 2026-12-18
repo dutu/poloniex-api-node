@@ -2,7 +2,6 @@ import assert from 'node:assert/strict'
 import { createHmac } from 'node:crypto'
 import { afterEach, beforeEach, describe, it } from 'node:test'
 import axios from 'axios'
-import CryptoJS from 'crypto-js'
 import Poloniex from 'poloniex-api-node'
 
 const symbol = 'BTC_USDT'
@@ -32,11 +31,12 @@ function request(method, path) {
   return config
 }
 
-function checkHeaders(headers, payload) {
+function checkHeaders(headers, payload, expectedSignature) {
   assert.equal(headers.get('Content-Type'), 'application/json')
   assert.equal(headers.key, 'test-key')
   assert.equal(headers.signatureMethod, 'HmacSHA256')
   assert.equal(headers.signTimestamp, String(timestamp))
+  if (expectedSignature) assert.equal(headers.signature, expectedSignature)
   assert.equal(headers.signature, createHmac('sha256', 'test-secret').update(payload).digest('base64'))
 }
 
@@ -49,6 +49,8 @@ describe('Public REST', function () {
     assert.deepEqual(params, {})
     assert.equal(headers.key, undefined)
     assert.equal(headers.signature, undefined)
+    assert.equal(headers.signatureMethod, undefined)
+    assert.equal(headers.signTimestamp, undefined)
   })
 
   for (const [name, endpoint, query] of [
@@ -80,11 +82,12 @@ describe('Public REST', function () {
 
 describe('Authenticated REST', function () {
   it('signs the sorted, encoded query and timestamp', async function () {
-    const params = { type: 'trade/fee', limit: 10 }
+    const params = { type: 'trade/fee +&', limit: 10 }
     assert.deepEqual(await polo.getAccountsActivity(params), { id: '42' })
     const config = request('GET', '/accounts/activity')
     assert.deepEqual(config.params, params)
-    checkHeaders(config.headers, `GET\n/accounts/activity\nlimit=10&signTimestamp=${timestamp}&type=trade%2Ffee`)
+    checkHeaders(config.headers, `GET\n/accounts/activity\nlimit=10&signTimestamp=${timestamp}&type=trade%2Ffee%20%2B%26`,
+      'HzEvLEoFip8pbwSmenIzuFMBIsZSfqkVFsMGOuleMCU=')
   })
 
   it('puts the account ID in the path only', async function () {
@@ -100,14 +103,16 @@ describe('Authenticated REST', function () {
     await result
     const config = request('GET', '/accounts')
     assert.deepEqual(config.params, {})
-    checkHeaders(config.headers, `GET\n/accounts\nsignTimestamp=${timestamp}`)
+    checkHeaders(config.headers, `GET\n/accounts\nsignTimestamp=${timestamp}`,
+      'NqgtoAyxgZkj1zAzk3pgiDptdELI1Y+NmXxkt4cekog=')
   })
 
   it('keeps cancellation parameters out of the body for a single order', async function () {
     await polo.cancelOrder({ id: '42', symbol, getApiCallRateInfo: false })
     const config = request('DELETE', '/orders/42')
     assert.equal(config.data, '{}')
-    checkHeaders(config.headers, `DELETE\n/orders/42\nsignTimestamp=${timestamp}`)
+    checkHeaders(config.headers, `DELETE\n/orders/42\nsignTimestamp=${timestamp}`,
+      '1lkcRR3CzXoGKLPdWR7pj6dj/mlMnCpmZw0dycbYS1w=')
   })
 
   it('excludes the order ID from the query and signature', async function () {
@@ -123,12 +128,17 @@ describe('Authenticated REST', function () {
     toAccountId: '6', toAccountType: 'SPOT'
   }
   const changes = { price: '50000' }
+  const signatures = {
+    createOrder: '9QH8ScQMEEleyDFl1daYxil4M5AIgdmq++VWld1Bw7A=',
+    replaceOrder: 'WtcYNiu7sNTgyteIRD4tz1AAexfUVybilVjaPUSntv4=',
+    cancelBatchOrders: 'U16m0SiCoIJeCUiyXwBy4Rw/iKvPIaHx7MlvygW7YIU='
+  }
   for (const [name, method, path, input, body = input] of [
     ['accountsTransfer', 'POST', '/accounts/transfer', transfer],
     ['subaccountsTransfer', 'POST', '/subaccounts/transfer', subaccountTransfer],
     ['createNewCurrencyAddress', 'POST', '/wallets/address', { currency: 'ETH' }],
     ['withdrawCurrency', 'POST', '/wallets/withdraw', { currency: 'ETH', amount: '1', address: 'test' }],
-    ['createOrder', 'POST', '/orders', order],
+    ['createOrder', 'POST', '/orders', { ...order, clientOrderId: 'café-東京' }],
     ['createBatchOrders', 'POST', '/orders/batch', { orders: [order, { ...order, side: 'BUY' }] }],
     ['replaceOrder', 'PUT', '/orders/42', { id: '42', ...changes }, changes],
     ['cancelOrder', 'DELETE', '/orders/42', { id: '42' }, {}],
@@ -152,7 +162,7 @@ describe('Authenticated REST', function () {
       assert.deepEqual(config.params, {})
       assert.equal(config.data, JSON.stringify(body))
       const prefix = Object.keys(body).length ? `requestBody=${config.data}&` : ''
-      checkHeaders(config.headers, `${method}\n${path}\n${prefix}signTimestamp=${timestamp}`)
+      checkHeaders(config.headers, `${method}\n${path}\n${prefix}signTimestamp=${timestamp}`, signatures[name])
     })
   }
 
@@ -179,8 +189,7 @@ describe('v4 rate query migration', function () {
     assert.equal('apiCallRateLimits' in polo, false)
   })
 
-  it('rejects legacy queries on every REST method before signing or dispatch', async function (t) {
-    const sign = t.mock.method(CryptoJS, 'HmacSHA256')
+  it('rejects legacy queries on every REST method before signing or dispatch', async function () {
     const options = Object.freeze({ id: '42', symbol, getApiCallRateInfo: true })
     for (const name of Object.getOwnPropertyNames(Poloniex.prototype)) {
       if (['constructor', 'newPublicWebSocket', 'newAuthenticatedWebSocket'].includes(name)) continue
@@ -188,7 +197,7 @@ describe('v4 rate query migration', function () {
       assert.ok(result instanceof Promise, name)
       await assert.rejects(result, /getApiCallRateInfo was removed in version 4/, name)
     }
-    assert.equal(sign.mock.callCount(), 0)
+    assert.equal(Date.now.mock.callCount(), 0)
     assert.equal(adapter.mock.callCount(), 0)
   })
 
