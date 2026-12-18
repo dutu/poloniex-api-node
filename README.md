@@ -8,7 +8,7 @@ poloniex-api-node
 ### Contents
 * [Changelog](#changelog)
 * [Install](#install)
-* [Development](DEVELOPMENT.md)
+* [Development](https://github.com/dutu/poloniex-api-node/blob/master/DEVELOPMENT.md)
 * [Usage](#usage)
 	* [Constructor](#constructor)
 	* [REST API](#rest-api)
