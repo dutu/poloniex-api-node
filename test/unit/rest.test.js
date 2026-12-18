@@ -86,6 +86,7 @@ describe('Authenticated REST', function () {
     assert.deepEqual(await polo.getAccountsActivity(params), { id: '42' })
     const config = request('GET', '/accounts/activity')
     assert.deepEqual(config.params, params)
+    assert.equal(config.paramsSerializer.serialize(config.params), 'limit=10&type=trade%2Ffee%20%2B%26')
     checkHeaders(config.headers, `GET\n/accounts/activity\nlimit=10&signTimestamp=${timestamp}&type=trade%2Ffee%20%2B%26`,
       'HzEvLEoFip8pbwSmenIzuFMBIsZSfqkVFsMGOuleMCU=')
   })
@@ -110,7 +111,7 @@ describe('Authenticated REST', function () {
   it('keeps cancellation parameters out of the body for a single order', async function () {
     await polo.cancelOrder({ id: '42', symbol, getApiCallRateInfo: false })
     const config = request('DELETE', '/orders/42')
-    assert.equal(config.data, '{}')
+    assert.equal(config.data, undefined)
     checkHeaders(config.headers, `DELETE\n/orders/42\nsignTimestamp=${timestamp}`,
       '1lkcRR3CzXoGKLPdWR7pj6dj/mlMnCpmZw0dycbYS1w=')
   })
@@ -169,7 +170,7 @@ describe('Authenticated REST', function () {
       assert.deepEqual(await result, response)
       const config = request(method, path)
       assert.deepEqual(config.params, {})
-      assert.equal(config.data, JSON.stringify(body))
+      assert.equal(config.data, Object.keys(body).length ? JSON.stringify(body) : undefined)
       const prefix = Object.keys(body).length ? `requestBody=${config.data}&` : ''
       checkHeaders(config.headers, `${method}\n${path}\n${prefix}signTimestamp=${timestamp}`, signatures[name])
     })

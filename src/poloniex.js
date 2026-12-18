@@ -69,19 +69,29 @@ export default class Poloniex {
     return this.#sendRequest('GET', path, params)
   }
 
+  /* Encode query parameters exactly as the signature does. */
+  static #serializeQuery(input) {
+    return Object.entries(input)
+      .map(([key, value]) => `${key}=${encodeURIComponent(value)}`)
+      .sort()
+      .join('&')
+  }
+
   /* Sign the same query or body that Axios will send. */
   async #requestAuth(method, path, requestParameters, pathKey) {
     const input = Poloniex.#prepareParameters(requestParameters, pathKey)
-    const params = method === 'GET' ? input : {}
-    const body = method === 'GET' ? undefined : input
+    const isGet = method === 'GET'
+    const params = isGet ? input : {}
+    const body = isGet || Object.keys(input).length === 0 ? undefined : input
+    const paramsSerializer = isGet ? { serialize: () => Poloniex.#serializeQuery(input) } : undefined
     const headers = this.#getRequestHeaders(method, path, input)
-    return this.#sendRequest(method, path, params, body, headers)
+    return this.#sendRequest(method, path, params, body, headers, paramsSerializer)
   }
 
-  async #sendRequest(method, path, params, data, headers) {
+  async #sendRequest(method, path, params, data, headers, paramsSerializer) {
     const url = Poloniex.#baseUrl.rest + path
     try {
-      const response = await axios({ method, url, headers, params, data })
+      const response = await axios({ method, url, headers, params, data, ...(paramsSerializer && { paramsSerializer }) })
       return response.data
     } catch (err) {
       const { message, code } = this.#customErrorMessage(err)
