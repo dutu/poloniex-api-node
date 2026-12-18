@@ -82,6 +82,19 @@ describe('WebSocket initialization', function () {
     assert.equal(auth.url, 'wss://ws.poloniex.com/ws/private')
   })
 
+  it('rejects private connections locally with only Ed25519 credentials and still opens public connections', function (t) {
+    const connect = t.mock.method(ForeverWebSocket.prototype, 'connect', () => {})
+    const polo = new Poloniex({ apiKey: 'ed25519-api-key', ed25519PrivateKey: generateKeyPairSync('ed25519').privateKey })
+    const error = { message: 'Private WebSocket authentication requires HMAC credentials (apiKey and apiSecret)' }
+    assert.throws(() => polo.newAuthenticatedWebSocket(), error)
+    assert.throws(() => polo.newAuthenticatedWebSocket({ automaticOpen: false }), error)
+    assert.equal(connect.mock.callCount(), 0)
+
+    const ws = polo.newPublicWebSocket()
+    assert.equal(connect.mock.callCount(), 1)
+    assert.equal(ws.url, 'wss://ws.poloniex.com/ws/public')
+  })
+
   it('forwards handshake options while keeping the private endpoint fixed', async function (t) {
     const request = t.mock.method(https, 'request', () => {
       throw new Error('Stop before opening a network connection')

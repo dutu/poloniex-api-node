@@ -97,8 +97,12 @@ const poloniex = new Poloniex({
 const balances = await poloniex.getAccountsBalances()
 ```
 
-Use an HMAC API key and secret in a separate client for private WebSocket
-connections when your REST client uses an Ed25519 API key.
+Private WebSocket authentication requires an HMAC API key and secret.
+`newAuthenticatedWebSocket()` throws synchronously before connecting when the
+client has an Ed25519 private key and no `apiSecret`. Use an HMAC API key and
+secret in a separate client for private WebSocket connections when your REST
+client uses an Ed25519 API key. Public WebSockets work with any authentication
+configuration.
 
 ## REST API
 

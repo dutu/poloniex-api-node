@@ -981,10 +981,14 @@ export default class Poloniex {
    *
    * @param {Object} [options] - Connection options forwarded to forever-websocket.
    * @returns {ForeverWebSocket} Private WebSocket instance.
+   * @throws {Error} If an Ed25519 private key is configured without an HMAC secret.
    * @example
    * const ws = poloniex.newAuthenticatedWebSocket({ reconnect: null })
    */
   newAuthenticatedWebSocket(options = {}) {
+    if (this.#ed25519PrivateKey && !this.#apiSecret) {
+      throw new Error('Private WebSocket authentication requires HMAC credentials (apiKey and apiSecret)')
+    }
     const ws = this.#createWebSocket(Poloniex.#baseUrl.wsPrivate, options, dbg_wsAuth)
 
     ws.on('open', () => {

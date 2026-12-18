@@ -32,6 +32,8 @@
 
 **Spot REST** — Added [Ed25519 signing](README.md#ed25519-rest-authentication) for private REST requests through the `ed25519PrivateKey` constructor option. HMAC-SHA256 is the default.
 
+**WebSocket fix** — Private WebSocket creation throws before connecting when an Ed25519 private key is configured without an HMAC secret.
+
 **Development** — The repository now uses npm with `package-lock.json` instead of Yarn PnP. Install dependencies with `npm ci` and run the JavaScript in `src/` directly; there is no build step.
 
 ## Earlier releases
