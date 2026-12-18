@@ -21,5 +21,40 @@ jobs:
           node-version: ${{ matrix.node-version }}
       - name: Install dependencies
         run: npm ci
-      - name: Run tests
+      - name: Run unit tests
         run: npm test
+
+  public-api:
+    name: Public API integration
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Use Node.js 22.x
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22.x
+      - name: Install dependencies
+        run: npm ci
+      - name: Run live public API tests
+        run: npm run test:integration:public
+
+  packed-install:
+    name: Packed installation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Use Node.js 22.x
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22.x
+      - name: Install and import packed package
+        run: |
+          package_dir="$RUNNER_TEMP/poloniex-api-node-package"
+          consumer_dir="$RUNNER_TEMP/poloniex-api-node-consumer"
+          mkdir -p "$package_dir" "$consumer_dir"
+          tarball="$(npm pack --silent --pack-destination "$package_dir")"
+          cd "$consumer_dir"
+          npm init --yes >/dev/null
+          npm install --no-audit --no-fund "$package_dir/$tarball"
+          node --input-type=module --eval \
+            'import Poloniex from "poloniex-api-node"; const client = new Poloniex(); if (typeof client.getTimestamp !== "function") throw new Error("Packed package is not usable")'
