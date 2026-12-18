@@ -686,7 +686,7 @@ export default class Poloniex {
    * @returns {Promise<*>} - Poloniex response
    */
   async getSmartOrderDetails(requestParameters) {
-    return this.#requestAuth('GET', `/orders/${requestParameters.id}`, requestParameters, null)
+    return this.#requestAuth('GET', `/smartorders/${requestParameters.id}`, requestParameters, null)
   }
 
   /**

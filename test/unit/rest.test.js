@@ -122,6 +122,15 @@ describe('Authenticated REST', function () {
     checkHeaders(config.headers, `GET\n/orders/42\nsignTimestamp=${timestamp}`)
   })
 
+  for (const id of ['42', 'cid:my-order']) {
+    it(`getSmartOrderDetails() signs and sends GET /smartorders/${id}`, async function () {
+      await polo.getSmartOrderDetails({ id })
+      const config = request('GET', `/smartorders/${id}`)
+      assert.deepEqual(config.params, {})
+      checkHeaders(config.headers, `GET\n/smartorders/${id}\nsignTimestamp=${timestamp}`)
+    })
+  }
+
   const transfer = { currency: 'BTC', amount: '1', fromAccount: 'SPOT', toAccount: 'FUTURES' }
   const subaccountTransfer = {
     currency: 'BTC', amount: '1', fromAccountId: '5', fromAccountType: 'SPOT',
