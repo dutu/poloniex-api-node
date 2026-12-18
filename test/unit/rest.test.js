@@ -219,3 +219,31 @@ describe('v4 rate query migration', function () {
     assert.equal(adapter.mock.callCount(), 0)
   })
 })
+
+describe('required path parameters', function () {
+  const required = [
+    ['getMarkPriceComponents', 'symbol'],
+    ['getOrderBook', 'symbol'],
+    ['getCandles', 'symbol'],
+    ['getTrades', 'symbol'],
+    ['replaceOrder', 'id'],
+    ['getOrderDetails', 'id'],
+    ['cancelOrder', 'id'],
+    ['replaceSmartOrder', 'id'],
+    ['getSmartOrderDetails', 'id'],
+    ['cancelSmartOrder', 'id'],
+    ['getOrderTrades', 'id']
+  ]
+
+  for (const [name, parameter] of required) {
+    it(`${name}() rejects a missing or blank ${parameter} before signing or dispatch`, async function () {
+      for (const requestParameters of [undefined, {}, { [parameter]: '   ' }]) {
+        const result = polo[name](requestParameters)
+        assert.ok(result instanceof Promise, name)
+        await assert.rejects(result, { message: `Missing required parameter: ${parameter}` }, name)
+      }
+      assert.equal(Date.now.mock.callCount(), 0)
+      assert.equal(adapter.mock.callCount(), 0)
+    })
+  }
+})

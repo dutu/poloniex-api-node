@@ -33,9 +33,16 @@ export default class Poloniex {
   }
 
   /* Check the original options before omitting path parameters or signing. */
-  static #prepareParameters(input = {}, pathKey) {
-    if (input.getApiCallRateInfo) {
+  static #prepareParameters(input = {}, pathKey, requiredPathParameter) {
+    if (input?.getApiCallRateInfo) {
       throw new Error('getApiCallRateInfo was removed in version 4. Remove the entire rate query.')
+    }
+
+    if (requiredPathParameter) {
+      const value = input?.[requiredPathParameter]
+      if (value === undefined || value === null || (typeof value === 'string' && value.trim() === '')) {
+        throw new Error(`Missing required parameter: ${requiredPathParameter}`)
+      }
     }
 
     // A null pathKey marks endpoints that take no query or body parameters.
@@ -64,8 +71,8 @@ export default class Poloniex {
   }
 
   /* Public endpoints always use GET. */
-  async #requestPub(path, requestParameters, pathKey) {
-    const params = Poloniex.#prepareParameters(requestParameters, pathKey)
+  async #requestPub(path, requestParameters, pathKey, requiredPathParameter) {
+    const params = Poloniex.#prepareParameters(requestParameters, pathKey, requiredPathParameter)
     return this.#sendRequest('GET', path, params)
   }
 
@@ -78,8 +85,8 @@ export default class Poloniex {
   }
 
   /* Sign the same query or body that Axios will send. */
-  async #requestAuth(method, path, requestParameters, pathKey) {
-    const input = Poloniex.#prepareParameters(requestParameters, pathKey)
+  async #requestAuth(method, path, requestParameters, pathKey, requiredPathParameter) {
+    const input = Poloniex.#prepareParameters(requestParameters, pathKey, requiredPathParameter)
     const isGet = method === 'GET'
     const params = isGet ? input : {}
     const body = isGet || Object.keys(input).length === 0 ? undefined : input
@@ -192,7 +199,7 @@ export default class Poloniex {
    */
   getMarkPriceComponents(requestParameters) {
     const path = ['/markets', requestParameters?.symbol, 'markPriceComponents'].filter(Boolean).join('/')
-    return this.#requestPub(path, requestParameters, 'symbol')
+    return this.#requestPub(path, requestParameters, 'symbol', 'symbol')
   }
 
   /**
@@ -206,7 +213,7 @@ export default class Poloniex {
    */
   getOrderBook(requestParameters) {
     const path = ['/markets', requestParameters?.symbol, 'orderBook'].filter(Boolean).join('/')
-    return this.#requestPub(path, requestParameters, 'symbol')
+    return this.#requestPub(path, requestParameters, 'symbol', 'symbol')
   }
 
   /**
@@ -222,7 +229,7 @@ export default class Poloniex {
    */
   getCandles(requestParameters) {
     const path = ['/markets', requestParameters?.symbol, 'candles'].filter(Boolean).join('/')
-    return this.#requestPub(path, requestParameters, 'symbol')
+    return this.#requestPub(path, requestParameters, 'symbol', 'symbol')
   }
 
   /**
@@ -235,7 +242,7 @@ export default class Poloniex {
    */
   getTrades(requestParameters) {
     const path = ['/markets', requestParameters?.symbol, 'trades'].filter(Boolean).join('/')
-    return this.#requestPub(path, requestParameters, 'symbol')
+    return this.#requestPub(path, requestParameters, 'symbol', 'symbol')
   }
 
   /**
@@ -551,8 +558,8 @@ export default class Poloniex {
    * @returns {Promise<*>} - Poloniex response
    */
   async replaceOrder(requestParameters) {
-    const path = ['/orders', requestParameters.id].filter(Boolean).join('/')
-    return this.#requestAuth('PUT', path, requestParameters, 'id')
+    const path = ['/orders', requestParameters?.id].filter(Boolean).join('/')
+    return this.#requestAuth('PUT', path, requestParameters, 'id', 'id')
   }
 
   /**
@@ -578,7 +585,7 @@ export default class Poloniex {
    * @returns {Promise<*>} - Poloniex response
    */
   async getOrderDetails(requestParameters) {
-    return this.#requestAuth('GET', `/orders/${requestParameters.id}`, requestParameters, 'id')
+    return this.#requestAuth('GET', `/orders/${requestParameters?.id}`, requestParameters, 'id', 'id')
   }
 
   /**
@@ -589,7 +596,7 @@ export default class Poloniex {
    * @returns {Promise<*>} - Poloniex response
    */
   async cancelOrder(requestParameters) {
-    return this.#requestAuth('DELETE', `/orders/${requestParameters.id}`, requestParameters, null)
+    return this.#requestAuth('DELETE', `/orders/${requestParameters?.id}`, requestParameters, null, 'id')
   }
 
   /**
@@ -673,8 +680,8 @@ export default class Poloniex {
    * @returns {Promise<*>} - Poloniex response
    */
   async replaceSmartOrder(requestParameters) {
-    const path = ['/smartorders', requestParameters.id].filter(Boolean).join('/')
-    return this.#requestAuth('PUT', path, requestParameters, 'id')
+    const path = ['/smartorders', requestParameters?.id].filter(Boolean).join('/')
+    return this.#requestAuth('PUT', path, requestParameters, 'id', 'id')
   }
 
   /**
@@ -696,7 +703,7 @@ export default class Poloniex {
    * @returns {Promise<*>} - Poloniex response
    */
   async getSmartOrderDetails(requestParameters) {
-    return this.#requestAuth('GET', `/smartorders/${requestParameters.id}`, requestParameters, null)
+    return this.#requestAuth('GET', `/smartorders/${requestParameters?.id}`, requestParameters, null, 'id')
   }
 
   /**
@@ -707,7 +714,7 @@ export default class Poloniex {
    * @returns {Promise<*>} - Poloniex response
    */
   async cancelSmartOrder(requestParameters) {
-    return this.#requestAuth('DELETE', `/smartorders/${requestParameters.id}`, requestParameters, null)
+    return this.#requestAuth('DELETE', `/smartorders/${requestParameters?.id}`, requestParameters, null, 'id')
   }
 
   /**
@@ -802,7 +809,7 @@ export default class Poloniex {
    * @returns {Promise<*>} - Poloniex response
    */
   async getOrderTrades(requestParameters) {
-    return this.#requestAuth('GET', `/orders/${requestParameters.id}/trades`, requestParameters, null)
+    return this.#requestAuth('GET', `/orders/${requestParameters?.id}/trades`, requestParameters, null, 'id')
   }
 
   /* Keep the endpoint fixed and give each connection its own Poloniex heartbeat. */
