@@ -1,148 +1,71 @@
 # Development
 
-Requires Node.js >=22.13.0 and npm. No build step is required.
+Requires Node.js 22.13.0 or later and npm. No build step is required.
 
-Install dependencies from the repository root:
+Install dependencies and run the offline unit tests from the repository root:
 
-    npm ci
-
-## Testing
+```sh
+npm ci
+npm test
+```
 
 Tests use the native Node.js test runner and strict assertions.
 
-| Command | Scope | API credentials |
+## Integration tests
+
+Integration tests require internet access and connect directly to Poloniex. **All live tests are read-only:** no orders are placed, modified or cancelled, and no transfers, withdrawals or position changes are performed.
+
+### Test commands
+
+| Suite | Spot | Futures V3 |
 | --- | --- | --- |
-| `npm test` | Offline unit tests | No |
-| `npm run test:integration:public` | Live public Spot API | No |
-| `npm run test:integration:authenticated` | Live HMAC-authenticated Spot API | Spot HMAC |
-| `npm run test:integration:ed25519` | Live Ed25519-authenticated Spot API | Spot Ed25519 |
-| `npm run test:integration` | All live Spot integration tests | Spot HMAC required, Spot Ed25519 optional |
-| `npm run test:integration:futures:public` | Live public Futures V3 API | No |
-| `npm run test:integration:futures:authenticated` | Live authenticated Futures V3 API | Futures HMAC |
-| `npm run test:integration:futures:ed25519` | Live Ed25519-authenticated Futures V3 API | Ed25519 |
+| Public | `npm run test:integration:public` | `npm run test:integration:futures:public` |
+| HMAC-SHA256 | `npm run test:integration:authenticated` | `npm run test:integration:futures:authenticated` |
+| Ed25519 | `npm run test:integration:ed25519` | `npm run test:integration:futures:ed25519` |
 
-Use `npm test` for offline testing. Running `node --test` directly also
-discovers the Spot integration tests. Run the Futures suites through their
-dedicated commands.
+`npm run test:integration` runs all Spot integration tests (HMAC credentials required; Ed25519 credentials optional). Use the dedicated commands for Futures.
 
-## Live exchange integration tests
+Use `npm test` for offline testing. Running `node --test` directly can also discover Spot integration tests.
 
-Integration tests require internet access and connect directly to Poloniex.
+The public suites verify market data, WebSocket subscription, heartbeat and connection closure. The authenticated suites also verify private REST queries, WebSocket authentication and private subscriptions.
 
-**All live integration tests are read-only.** No orders are placed,
-modified or cancelled. No transfers, withdrawals or other account changes
-are performed.
+### Credentials
 
-### Public API
+Public tests require no credentials. Use the same environment variable names for both products; the API key must have read access to the product being tested. If you use separate credentials for Spot and Futures, update the variables before running the relevant suite.
 
-No credentials required.
+#### HMAC credentials
 
-| Category | Methods |
-| --- | --- |
-| Reference data | `getSymbols()`, `getCurrencies()`, `getTimestamp()` |
-| Market prices | `getPrices()`, `getMarkPrice()`, `getMarkPriceComponents()` |
-| Market data | `getOrderBook()`, `getCandles()`, `getTrades()`, `getTicker()` |
-| Margin | `getCollateralInfo()`, `getBorrowRatesInfo()` |
-| WebSocket | `newPublicWebSocket()` |
+The authenticated HMAC suites read `apiKey` and `apiSecret` from the environment. Both must be non-empty.
 
-The WebSocket test verifies connection establishment, subscription to
-the `symbols` channel, heartbeat response and connection closure.
-
-### HMAC-authenticated API
-
-Set `apiKey` and `apiSecret` to your **read-only HMAC API key** and its
-matching secret. Export both variables in the same shell where you run the
-tests so the Node.js test process can read them.
+In Bash, enter the credentials interactively to keep their values out of shell history:
 
 ```bash
+read -r -p 'API key: ' apiKey
+read -r -s -p 'API secret: ' apiSecret
+printf '\n'
 export apiKey apiSecret
-npm run test:integration:authenticated
 ```
 
-Tests fail if either variable is missing or blank.
+Run the desired authenticated command from the table in the same shell.
 
-| Category | Methods |
+#### Ed25519 credentials
+
+Follow [ED25519.md](ED25519.md) to generate and register the key. Set and export both variables:
+
+| Variable | Description |
 | --- | --- |
-| Accounts | `getAccountsInfo()`, `getAccountsBalances()`, `getAccountsActivity()` |
-| Transfers | `getAccountsTransferRecords()` |
-| Fees | `getFeeInfo()` |
-| Wallets | `getDepositAddresses()` |
-| Margin | `getMarginAccountInfo()`, `getMarginBorrowStatus()`, `getMarginMaxSize()` |
-| WebSocket | `newAuthenticatedWebSocket()` |
+| `POLONIEX_ED25519_API_KEY` | Read-only Ed25519 API key identifier |
+| `POLONIEX_ED25519_KEY_FILE` | Path to the matching PKCS#8 PEM private key, outside the repository |
 
-Account balances are tested both for all accounts and for a single account.
+Run the desired Ed25519 command in the same shell.
 
-The WebSocket test verifies connection establishment, authentication,
-subscription to the `balances` channel, heartbeat response and
-connection closure.
-
-### Ed25519-authenticated API
-
-The REST test calls [`GET /accounts`](https://api-docs.poloniex.com/spot/api/private/account#account-information)
-through `getAccountsInfo()` and checks that the response contains account IDs.
-The WebSocket test checks authentication, subscription to the `balances` channel,
-heartbeat response and connection closure.
-Use a read-only Spot API key with the Ed25519 public key registered in Poloniex.
-Set `POLONIEX_ED25519_API_KEY` to that API key and `POLONIEX_ED25519_KEY_FILE`
-to the path of its matching PKCS#8 PEM private key outside the repository.
-Export both variables in the same shell where you run the tests.
-
-```bash
-export POLONIEX_ED25519_API_KEY POLONIEX_ED25519_KEY_FILE
-npm run test:integration:ed25519
-```
-
-The tests skip when both variables are unset and fail when only one is supplied.
-The standalone command runs with Ed25519 credentials alone. The combined
-integration command also runs these tests when both variables are set.
-
-### Futures V3 API
-
-The Futures suites run through their own commands. The public suite queries
-all documented public REST endpoints and checks subscription to the `symbol`
-WebSocket channel, heartbeat response and connection closure.
-
-```bash
-npm run test:integration:futures:public
-```
-
-The authenticated Futures suite uses the same `apiKey` and `apiSecret`
-environment variables as the authenticated Spot suite. Set both to the
-read-only HMAC credentials you want to test. The key must have read access
-to Futures for this suite.
-
-```bash
-export apiKey apiSecret
-npm run test:integration:futures:authenticated
-```
-
-The authenticated suite reads account balance and bills, open and historical
-orders and positions, executions, leverage, position mode and user risk
-limits. It also checks WebSocket authentication, subscription to `account`,
-heartbeat response and connection closure.
-
-#### Futures Ed25519 authentication
-
-Set `POLONIEX_ED25519_API_KEY` to the read-only API key registered with your
-Ed25519 public key. Set `POLONIEX_ED25519_KEY_FILE` to its matching PKCS#8 PEM
-private key outside the repository. These are the same variables as the
-Spot Ed25519 suite.
-
-```bash
-export POLONIEX_ED25519_API_KEY POLONIEX_ED25519_KEY_FILE
-npm run test:integration:futures:ed25519
-```
-
-The suite checks account balance, account bills and private WebSocket
-authentication, subscription, heartbeat and closure.
+The Spot Ed25519 tests skip when both variables are unset and fail when credentials are incomplete. The dedicated Futures Ed25519 suite requires both variables, and fails if they are missing or blank.
 
 ## Continuous integration
 
 GitHub Actions runs:
 
 - Offline unit tests on Node.js 22, 24 and 26.
-- Packed-installation smoke tests on Node.js 22.
+- Packed-installation smoke tests on Node.js 22, verifying both named exports and the existing default export.
 
-Live exchange integration tests are excluded from CI because Poloniex returns
-HTTP 403 responses to requests from GitHub-hosted runners. Run them locally
-from a network accepted by the exchange.
+Live exchange integration tests are excluded from CI because Poloniex returns HTTP 403 responses to requests from GitHub-hosted runners. Run them locally from a network accepted by the exchange.
