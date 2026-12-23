@@ -418,6 +418,23 @@ describe('Ed25519 REST authentication', function () {
 })
 
 describe('REST request errors', function () {
+  it('reports a structured error when a response interceptor returns no response', async function (t) {
+    const interceptor = axios.interceptors.response.use(() => undefined)
+    t.after(() => axios.interceptors.response.eject(interceptor))
+
+    await assert.rejects(polo.getTimestamp(), {
+      name: 'Error',
+      message: /undefined.*reading 'data'/,
+      code: undefined,
+      status: undefined,
+      statusText: undefined,
+      retryAfter: undefined,
+      method: 'GET',
+      path: '/timestamp'
+    })
+    request('GET', '/timestamp')
+  })
+
   it('reports redirects without requesting their destination', async function (t) {
     const requests = []
     const server = createServer((request, response) => {

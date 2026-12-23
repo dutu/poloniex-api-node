@@ -2,7 +2,7 @@
 
 [![Tests](https://github.com/dutu/poloniex-api-node/actions/workflows/nodejs-ci.yml/badge.svg)](https://github.com/dutu/poloniex-api-node/actions/workflows/nodejs-ci.yml)
 
-**poloniex-api-node** is a simple Node.js wrapper for the Poloniex Spot REST and WebSocket APIs. It supports public and authenticated requests with HMAC-SHA256 or Ed25519 authentication.
+**poloniex-api-node** is a Node.js wrapper for the Poloniex Spot and Futures V3 REST and WebSocket APIs. Both clients support HMAC-SHA256 and Ed25519 authentication.
 
 ## Contents
 
@@ -12,6 +12,7 @@
 * [REST API](#rest-api)
 * [WebSocket API](#websocket-api)
 * [REST API methods](#rest-api-methods)
+* [Futures V3](#futures-v3)
 * [Migrating from v3](#migrating-from-v3)
 * [Release notes](#release-notes)
 * [Development](#development)
@@ -30,14 +31,16 @@ Version 4 is an ES module (ESM). Use a `.mjs` file or set `"type": "module"` in 
 
 ## Quick start
 
+Use the named imports `PoloniexSpot` for Spot and `PoloniexFutures` for Futures V3. The default import still references the exact same class as `PoloniexSpot`, so existing Spot code can keep its imports and constructor calls. See [Futures V3](#futures-v3) for the Futures client.
+
 ### Public REST requests
 
 No API credentials are required.
 
 ```js
-import Poloniex from 'poloniex-api-node'
+import { PoloniexSpot } from 'poloniex-api-node'
 
-const poloniex = new Poloniex()
+const poloniex = new PoloniexSpot()
 const price = await poloniex.getPrices({ symbol: 'BTC_USDT' })
 
 console.log(price)
@@ -48,9 +51,9 @@ console.log(price)
 Supply your Poloniex API key and secret for HMAC-SHA256 authentication. Set the `apiKey` and `apiSecret` environment variables before running the example.
 
 ```js
-import Poloniex from 'poloniex-api-node'
+import { PoloniexSpot } from 'poloniex-api-node'
 
-const poloniex = new Poloniex({
+const poloniex = new PoloniexSpot({
   apiKey: process.env.apiKey,
   apiSecret: process.env.apiSecret
 })
@@ -66,9 +69,11 @@ See [WebSocket API](#websocket-api) for public and authenticated streaming conne
 
 ## Configuration
 
+These settings describe the Spot client. See [Futures configuration](#futures-configuration) for Futures V3.
+
 ### Constructor
 
-`new Poloniex({ apiKey, apiSecret, ed25519PrivateKey, recvWindow, restTimeout })`
+`new PoloniexSpot({ apiKey, apiSecret, ed25519PrivateKey, recvWindow, restTimeout })`
 
 All constructor options are optional.
 
@@ -98,13 +103,13 @@ Both signing methods are supported for authenticated REST and WebSocket requests
 
 Register an Ed25519 public key with Poloniex and supply its matching private key to the constructor. The private key is validated when the client is constructed; it is never sent to Poloniex.
 
-See [ED25519.md](https://github.com/dutu/poloniex-api-node/blob/master/ED25519.md) for key generation, registration and environment variable setup.
+See [ED25519.md](ED25519.md) for key generation, registration and environment variable setup.
 
 ```js
 import { readFileSync } from 'node:fs'
-import Poloniex from 'poloniex-api-node'
+import { PoloniexSpot } from 'poloniex-api-node'
 
-const poloniex = new Poloniex({
+const poloniex = new PoloniexSpot({
   apiKey: process.env.POLONIEX_ED25519_API_KEY,
   ed25519PrivateKey: readFileSync(process.env.POLONIEX_ED25519_KEY_FILE)
 })
@@ -170,7 +175,7 @@ See the [Poloniex error codes](https://api-docs.poloniex.com/spot/error-code) fo
 
 ## WebSocket API
 
-Create a WebSocket from a `Poloniex` instance with:
+Create a WebSocket from a `PoloniexSpot` instance with:
 
 * `newPublicWebSocket(options)` — public market data.
 * `newAuthenticatedWebSocket(options)` — private account data and trading requests.
@@ -184,9 +189,9 @@ Use `ws.send()` to send Poloniex commands. JavaScript objects are automatically 
 No credentials are required. Subscribe on every `open` event so subscriptions are restored after reconnecting.
 
 ```js
-import Poloniex from 'poloniex-api-node'
+import { PoloniexSpot } from 'poloniex-api-node'
 
-const poloniex = new Poloniex()
+const poloniex = new PoloniexSpot()
 const ws = poloniex.newPublicWebSocket({ automaticOpen: false })
 
 ws.on('error', () => console.error('WebSocket error'))
@@ -216,9 +221,9 @@ Authentication is sent automatically on every connection, including after reconn
 The following example uses HMAC-SHA256. An [Ed25519-configured client](#ed25519-authentication) uses the same WebSocket method and event handling.
 
 ```js
-import Poloniex from 'poloniex-api-node'
+import { PoloniexSpot } from 'poloniex-api-node'
 
-const poloniex = new Poloniex({
+const poloniex = new PoloniexSpot({
   apiKey: process.env.apiKey,
   apiSecret: process.env.apiSecret
 })
@@ -397,6 +402,153 @@ Each method links to the corresponding Poloniex endpoint documentation. Calling 
 #### Trades
 * [`getTradesHistory`](https://api-docs.poloniex.com/spot/api/private/trade#trade-history) - account trade history
 * [`getOrderTrades`](https://api-docs.poloniex.com/spot/api/private/trade#trades-by-order-id) - trades for a specific order
+
+## Futures V3
+
+### Futures configuration
+
+Use `new PoloniexFutures({ apiKey, apiSecret, ed25519PrivateKey, recvWindow, restTimeout })`. Public requests and public WebSockets work without credentials. Private requests and subscriptions use a Poloniex API key and a signing credential. Use `apiSecret` for HMAC-SHA256 or `ed25519PrivateKey` for Ed25519. A read-only key is sufficient for account queries and private subscriptions. Trading and position changes require the corresponding Futures permissions.
+
+The examples use the same `apiKey` and `apiSecret` environment variables as Spot.
+
+`recvWindow` sets the maximum age of a signed REST request in milliseconds. `restTimeout` sets the Axios timeout for all Futures REST requests in milliseconds. Both are optional. WebSocket timeouts are configured when creating the connection.
+
+```js
+import { PoloniexFutures } from 'poloniex-api-node'
+
+const market = new PoloniexFutures({ restTimeout: 5000 })
+const book = await market.getOrderBook({ symbol: 'BTC_USDT_PERP', limit: 5 })
+console.log(book.data)
+
+const account = new PoloniexFutures({
+  apiKey: process.env.apiKey,
+  apiSecret: process.env.apiSecret
+})
+const balance = await account.getAccountBalance()
+console.log(balance.data)
+```
+
+#### Futures Ed25519 authentication
+
+Register the Ed25519 public key with Poloniex. Pass the matching private key
+as a PEM string, PEM buffer or private `KeyObject` to sign both Futures REST
+and WebSocket requests. `ed25519PrivateKey` takes precedence over `apiSecret`
+when both are supplied.
+
+```js
+import { readFileSync } from 'node:fs'
+import { PoloniexFutures } from 'poloniex-api-node'
+
+const futures = new PoloniexFutures({
+  apiKey: process.env.POLONIEX_ED25519_API_KEY,
+  ed25519PrivateKey: readFileSync(process.env.POLONIEX_ED25519_KEY_FILE)
+})
+
+const balance = await futures.getAccountBalance()
+```
+
+See the [read-only integration test instructions](DEVELOPMENT.md#futures-ed25519-authentication).
+
+### Futures REST methods
+
+Pass fields using their Futures API names. Most methods take a parameter object. `createMultipleOrders()` takes an array of order objects. Methods with only optional fields can be called without arguments.
+
+Successful calls return the full exchange response, including its `code`, `msg` and `data` fields. A failed top-level exchange `code` rejects the call even on HTTP 200. The error uses the [REST error properties](#rest-error-handling), so check both `error.code` and `error.status`. A successful batch response can contain individual failures in `data`. [Futures error codes](https://api-docs.poloniex.com/v3/futures/error)
+
+#### Public market data
+
+All paths below start with `GET /v3/market/`. The method tables list required fields. For optional filters and values see the [Futures REST reference](https://api-docs.poloniex.com/v3/futures/api/market/get-order-book).
+
+| Method | Path suffix | Required fields |
+| --- | --- | --- |
+| `getOrderBook()` | `orderBook` | `symbol` |
+| `getCandles()` | `candles` | `symbol`, `interval` |
+| `getTrades()` | `trades` | `symbol` |
+| `getLiquidationOrders()` | `liquidationOrder` | |
+| `getTicker()` | `tickers` | |
+| `getIndexPrice()` | `indexPrice` | |
+| `getIndexPriceComponents()` | `indexPriceComponents` | `symbol` |
+| `getIndexPriceCandles()` | `indexPriceCandlesticks` | `symbol`, `interval` |
+| `getPremiumIndexCandles()` | `premiumIndexCandlesticks` | `symbol`, `interval` |
+| `getMarkPrice()` | `markPrice` | |
+| `getMarkPriceCandles()` | `markPriceCandlesticks` | `symbol`, `interval` |
+| `getAllInstruments()` | `allInstruments` | |
+| `getInstruments()` | `instruments` | `symbol` |
+| `getFundingRate()` | `fundingRate` | `symbol` |
+| `getFundingRateHistory()` | `fundingRate/history` | |
+| `getOpenInterest()` | `openInterest` | `symbol` |
+| `getInsuranceFund()` | `insurance` | |
+| `getFuturesRiskLimit()` | `riskLimit` | `symbol` |
+| `getLimitPrice()` | `limitPrice` | `symbol` (comma-separated for multiple contracts) |
+
+#### Account, orders and positions
+
+| Method | Endpoint | Required fields |
+| --- | --- | --- |
+| `getAccountBalance()` | `GET /v3/account/balance` | |
+| `getAccountBills()` | `GET /v3/account/bills` | |
+| `createOrder()` | `POST /v3/trade/order` | `symbol`, `side`, `type`, `sz`. Supply `px` for limit orders and `mgnMode` and `posSide` as required by the position mode. |
+| `createMultipleOrders()` | `POST /v3/trade/orders` | An array of order objects with the same fields as `createOrder()` |
+| `cancelOrder()` | `DELETE /v3/trade/order` | `symbol` and either `ordId` or `clOrdId` |
+| `cancelMultipleOrders()` | `DELETE /v3/trade/batchOrders` | `symbol` and either `ordIds` or `clOrdIds` as an array of strings |
+| `cancelAllOrders()` | `DELETE /v3/trade/allOrders` | No required fields. Optional filters are a non-empty `symbol` and `side` (`BUY`, `SELL` or empty for both sides). Omit both filters to cancel all pending orders. |
+| `closePosition()` | `POST /v3/trade/position` | `symbol` (empty string closes all matching positions), `mgnMode` and, in hedge mode, `posSide` |
+| `closeAllPositions()` | `POST /v3/trade/positionAll` | |
+| `getOpenOrders()` | `GET /v3/trade/order/opens` | |
+| `getTradesHistory()` | `GET /v3/trade/order/trades` | |
+| `getOrdersHistory()` | `GET /v3/trade/order/history` | |
+| `getOrder()` | `GET /v3/trade/order/details` | Either `ordId` or `clOrdId` |
+| `getOpenPositions()` | `GET /v3/trade/position/opens` | |
+| `getPositionsHistory()` | `GET /v3/trade/position/history` | |
+| `adjustIsolatedMargin()` | `POST /v3/trade/position/margin` | `symbol`, `amt`, `type` and, in hedge mode, `posSide` |
+| `getLeverages()` | `GET /v3/position/leverages` | `symbol` |
+| `setLeverage()` | `POST /v3/position/leverage` | `symbol`, `mgnMode`, `posSide`, `lever` |
+| `getPositionMode()` | `GET /v3/position/mode` | |
+| `setPositionMode()` | `POST /v3/position/mode` | `posMode` |
+| `getPositionRiskLimit()` | `GET /v3/position/riskLimit` | `symbol` |
+| `getMarginMode()` (deprecated) | `GET /v3/position/marginType` | `symbol` |
+| `setMarginMode()` (deprecated) | `POST /v3/position/switchIsolated` | `symbol`, `mgnMode` |
+| `getLeverage()` (deprecated) | `GET /v3/position/leverage` | `symbol` |
+
+### Futures WebSocket
+
+Both factories return a `ForeverWebSocket` using the Futures V3 URLs and the same [connection options](#connection-options-and-lifecycle) as Spot. Subscribe to public channels on each `open` event. For private channels, the client sends authentication on every connection and reconnection. Wait for the exchange message with `channel: 'auth'` and `data.success === true` before subscribing, including after a reconnect. [Futures WebSocket reference](https://api-docs.poloniex.com/v3/futures/websocket/)
+
+```js
+import { PoloniexFutures } from 'poloniex-api-node'
+
+const futures = new PoloniexFutures({
+  apiKey: process.env.apiKey,
+  apiSecret: process.env.apiSecret
+})
+
+const publicWs = futures.newPublicWebSocket({ automaticOpen: false })
+publicWs.on('error', () => console.error('Futures public WebSocket error'))
+publicWs.on('open', () => {
+  publicWs.send({ event: 'subscribe', channel: ['symbol'], symbols: ['BTC_USDT_PERP'] })
+})
+publicWs.on('message', data => console.log(JSON.parse(data)))
+
+const privateWs = futures.newAuthenticatedWebSocket({ automaticOpen: false })
+privateWs.on('error', () => console.error('Futures private WebSocket error'))
+privateWs.on('message', data => {
+  const message = JSON.parse(data)
+  if (message.channel === 'auth') {
+    if (message.data?.success === true) {
+      privateWs.send({ event: 'subscribe', channel: ['account'] })
+    } else {
+      console.error('Futures WebSocket authentication failed')
+    }
+  }
+})
+
+process.once('SIGINT', () => {
+  publicWs.close()
+  privateWs.close()
+})
+
+await Promise.all([publicWs.connect(), privateWs.connect()])
+```
 
 ## Migrating from v3
 

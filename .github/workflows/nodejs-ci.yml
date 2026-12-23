@@ -42,5 +42,12 @@ jobs:
           cd "$consumer_dir"
           npm init --yes >/dev/null
           npm install --no-audit --no-fund "$package_dir/$tarball"
-          node --input-type=module --eval \
-            'import Poloniex from "poloniex-api-node"; const client = new Poloniex(); if (typeof client.getTimestamp !== "function") throw new Error("Packed package is not usable")'
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict'
+          import Poloniex, { PoloniexSpot, PoloniexFutures } from 'poloniex-api-node'
+
+          assert.equal(Poloniex, PoloniexSpot)
+          assert.notEqual(Poloniex, PoloniexFutures)
+          assert.equal(typeof new Poloniex().getTimestamp, 'function')
+          assert.equal(typeof new PoloniexFutures().getFundingRate, 'function')
+          JS

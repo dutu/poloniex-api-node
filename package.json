@@ -1,6 +1,6 @@
 {
   "name": "poloniex-api-node",
-  "version": "4.0.0",
+  "version": "4.1.0",
   "description": "Simple node.js wrapper for Poloniex REST and WebSocket API.",
   "type": "module",
   "exports": "./src/poloniex.js",
@@ -12,6 +12,9 @@
     "test:integration:public": "node --test --test-timeout=60000 \"test/integration/public/*.test.js\"",
     "test:integration:authenticated": "node --test --test-timeout=60000 \"test/integration/authenticated/*.test.js\"",
     "test:integration:ed25519": "node --test --test-timeout=60000 \"test/integration/ed25519/*.test.js\"",
+    "test:integration:futures:public": "node --test --test-timeout=60000 \"integration/futures/public/*.js\"",
+    "test:integration:futures:authenticated": "node --test --test-timeout=60000 integration/futures/authenticated/futures.js",
+    "test:integration:futures:ed25519": "node --test --test-timeout=60000 integration/futures/authenticated/ed25519.js",
     "test:integration": "node --test --test-timeout=60000 \"test/integration/*/*.test.js\""
   },
   "files": [

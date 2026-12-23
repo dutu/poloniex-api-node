@@ -1,9 +1,11 @@
 /** @module poloniex-api-node */
 
-import { createHmac, createPrivateKey, KeyObject, sign } from 'node:crypto'
-import axios from 'axios'
 import Debug from 'debug'
-import { ForeverWebSocket } from 'forever-websocket'
+import {
+  createPoloniexWebSocket, createRequestError, parseEd25519PrivateKey, sendRequest, signEd25519, signHmac
+} from './transport.js'
+
+export { PoloniexFutures } from './futures.js'
 
 const dbg_wsPub = Debug('plx:ws:pub')
 const dbg_wsAuth = Debug('plx:ws:auth')
@@ -36,17 +38,7 @@ export default class Poloniex {
     this.#apiKey = apiKey
     this.#apiSecret = apiSecret
     if (ed25519PrivateKey !== undefined) {
-      const message = 'ed25519PrivateKey must be an Ed25519 private key'
-      let key
-      try {
-        key = ed25519PrivateKey instanceof KeyObject ? ed25519PrivateKey : createPrivateKey(ed25519PrivateKey)
-      } catch {
-        throw new TypeError(message)
-      }
-      if (key.type !== 'private' || key.asymmetricKeyType !== 'ed25519') {
-        throw new TypeError(message)
-      }
-      this.#ed25519PrivateKey = key
+      this.#ed25519PrivateKey = parseEd25519PrivateKey(ed25519PrivateKey)
     }
     this.#recvWindow = recvWindow
     this.#restTimeout = restTimeout
@@ -74,54 +66,6 @@ export default class Poloniex {
     const { getApiCallRateInfo, ...params } = input
     if (pathKey) delete params[pathKey]
     return params
-  }
-
-  static #createRequestError(err, method, path, credentials) {
-    const response = err?.response
-    const status = typeof response?.status === 'number' ? response.status : undefined
-    const authenticationFailure = status === 401 || status === 403
-
-    const safeString = (value) => {
-      if (typeof value !== 'string') return undefined
-      if (credentials.some((credential) => credential && value.includes(credential))) return undefined
-      if (/\b(?:authorization|api[-_ ]?key|signature|signTimestamp)\s*[:=]/i.test(value)) return undefined
-      return value
-    }
-    const safeCode = (value) => typeof value === 'number' ? value : safeString(value)
-
-    // Keep diagnostic prose and omit markup and recognizable request data.
-    const safeText = (value) => {
-      const text = safeString(value)?.trim().replace(/:+$/, '').trimEnd()
-      if (!text || /[\r\n]|<[/!a-z][^>]*>|\{\s*"/i.test(text)) return undefined
-      if (/https?:\/\/(?:[^/\s?#]*@|\S*[?#])/i.test(text)) return undefined
-      return text
-    }
-
-    const statusText = safeText(response?.statusText)
-    const summary = [status, statusText].filter((value) => value !== undefined).join(' ')
-    const responseMessage = authenticationFailure ? undefined : response?.data?.message
-    const detail = safeText(response ? responseMessage : err?.message)
-
-    let message = summary || detail || 'Request failed'
-    if (summary && detail) {
-      const lowerDetail = detail.toLowerCase()
-      if (lowerDetail.startsWith(summary.toLowerCase() + ':') || (!statusText && detail.startsWith(`${status} `))) {
-        message = detail
-      } else if (statusText && lowerDetail.startsWith(statusText.toLowerCase() + ':')) {
-        message = status === undefined ? detail : `${status} ${detail}`
-      } else if (![summary, statusText, status?.toString()].some((part) => part?.toLowerCase() === lowerDetail)) {
-        message = summary + ': ' + detail
-      }
-    }
-
-    return Object.assign(new Error(message), {
-      code: safeCode(response?.data?.code) ?? safeCode(err?.code),
-      status,
-      statusText,
-      retryAfter: safeString(response?.headers?.get?.('retry-after')),
-      method,
-      path: path.split(/[?#]/, 1)[0]
-    })
   }
 
   /* Public endpoints always use GET. */
@@ -155,15 +99,16 @@ export default class Poloniex {
   async #sendRequest(method, path, params, data, headers, paramsSerializer) {
     const url = Poloniex.#baseUrl.rest + path
     if (headers && this.#recvWindow !== undefined) headers.recvWindow = String(this.#recvWindow)
+    const credentials = [this.#apiKey, this.#apiSecret, headers?.signature]
+    const response = await sendRequest({
+      method, url, headers, params, data,
+      ...(paramsSerializer && { paramsSerializer }),
+      ...(this.#restTimeout !== undefined && { timeout: this.#restTimeout })
+    }, path, credentials)
     try {
-      const response = await axios({
-        method, url, headers, params, data, maxRedirects: 0,
-        ...(paramsSerializer && { paramsSerializer }),
-        ...(this.#restTimeout !== undefined && { timeout: this.#restTimeout })
-      })
       return response.data
-    } catch (err) {
-      throw Poloniex.#createRequestError(err, method, path, [this.#apiKey, this.#apiSecret, headers?.signature])
+    } catch (error) {
+      throw createRequestError(error, method, path, credentials)
     }
   }
 
@@ -183,8 +128,8 @@ export default class Poloniex {
 
     const payload = `${method}\n${path}\n${requestString}`
     const signature = ed25519PrivateKey
-      ? sign(null, Buffer.from(payload), ed25519PrivateKey).toString('base64')
-      : createHmac('sha256', this.#apiSecret).update(payload).digest('base64')
+      ? signEd25519(ed25519PrivateKey, payload)
+      : signHmac(this.#apiSecret, payload)
     return {
       'Content-Type': 'application/json',
       key: this.#apiKey,
@@ -942,26 +887,6 @@ export default class Poloniex {
     return this.#requestAuth('GET', `/orders/${requestParameters?.id}/trades`, requestParameters, null, 'id')
   }
 
-  /* Keep the endpoint fixed and give each connection its own Poloniex heartbeat. */
-  #createWebSocket(url, options, debug) {
-    const { createWebSocket, createConnection, followRedirects, ...connectionOptions } = options
-    // An explicit undefined would suppress forever-websocket's automatic open.
-    if (connectionOptions.automaticOpen === undefined) delete connectionOptions.automaticOpen
-    if (connectionOptions.ping === undefined) {
-      connectionOptions.ping = { interval: 20000, data: { event: 'ping' } }
-    }
-    const ws = new ForeverWebSocket(url, connectionOptions)
-
-    if (debug.enabled) {
-      // An 'error' listener would suppress unhandled socket errors in debug mode.
-      for (const event of ['open', 'close', 'connectTimeout', 'timeout', 'reconnected']) {
-        ws.on(event, () => debug(event))
-      }
-    }
-
-    return ws
-  }
-
   /**
    * Connects to public channels. Sends a JSON ping every 20 seconds by default.
    *
@@ -972,7 +897,7 @@ export default class Poloniex {
    * await ws.connect()
    */
   newPublicWebSocket(options = {}) {
-    return this.#createWebSocket(Poloniex.#baseUrl.wsPublic, options, dbg_wsPub)
+    return createPoloniexWebSocket(Poloniex.#baseUrl.wsPublic, options, dbg_wsPub)
   }
 
   /**
@@ -991,7 +916,7 @@ export default class Poloniex {
     if (!this.#apiKey || (!this.#apiSecret && !ed25519PrivateKey)) {
       throw new Error('Private WebSocket authentication requires apiKey and either apiSecret or ed25519PrivateKey')
     }
-    const ws = this.#createWebSocket(Poloniex.#baseUrl.wsPrivate, options, dbg_wsAuth)
+    const ws = createPoloniexWebSocket(Poloniex.#baseUrl.wsPrivate, options, dbg_wsAuth)
 
     ws.on('open', () => {
       const { key, signTimestamp, signature, signatureMethod } =
@@ -1011,3 +936,5 @@ export default class Poloniex {
     return ws
   }
 }
+
+export { Poloniex as PoloniexSpot }

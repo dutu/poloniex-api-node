@@ -13,13 +13,17 @@ Tests use the native Node.js test runner and strict assertions.
 | Command | Scope | API credentials |
 | --- | --- | --- |
 | `npm test` | Offline unit tests | No |
-| `npm run test:integration:public` | Live public API | No |
-| `npm run test:integration:authenticated` | Live HMAC-authenticated REST and WebSocket API | HMAC |
-| `npm run test:integration:ed25519` | Live Ed25519-authenticated REST and WebSocket API | Ed25519 |
-| `npm run test:integration` | All live integration tests | HMAC required, Ed25519 optional |
+| `npm run test:integration:public` | Live public Spot API | No |
+| `npm run test:integration:authenticated` | Live HMAC-authenticated Spot API | Spot HMAC |
+| `npm run test:integration:ed25519` | Live Ed25519-authenticated Spot API | Spot Ed25519 |
+| `npm run test:integration` | All live Spot integration tests | Spot HMAC required, Spot Ed25519 optional |
+| `npm run test:integration:futures:public` | Live public Futures V3 API | No |
+| `npm run test:integration:futures:authenticated` | Live authenticated Futures V3 API | Futures HMAC |
+| `npm run test:integration:futures:ed25519` | Live Ed25519-authenticated Futures V3 API | Ed25519 |
 
 Use `npm test` for offline testing. Running `node --test` directly also
-discovers integration tests.
+discovers the Spot integration tests. Run the Futures suites through their
+dedicated commands.
 
 ## Live exchange integration tests
 
@@ -91,6 +95,46 @@ npm run test:integration:ed25519
 The tests skip when both variables are unset and fail when only one is supplied.
 The standalone command runs with Ed25519 credentials alone. The combined
 integration command also runs these tests when both variables are set.
+
+### Futures V3 API
+
+The Futures suites run through their own commands. The public suite queries
+all documented public REST endpoints and checks subscription to the `symbol`
+WebSocket channel, heartbeat response and connection closure.
+
+```bash
+npm run test:integration:futures:public
+```
+
+The authenticated Futures suite uses the same `apiKey` and `apiSecret`
+environment variables as the authenticated Spot suite. Set both to the
+read-only HMAC credentials you want to test. The key must have read access
+to Futures for this suite.
+
+```bash
+export apiKey apiSecret
+npm run test:integration:futures:authenticated
+```
+
+The authenticated suite reads account balance and bills, open and historical
+orders and positions, executions, leverage, position mode and user risk
+limits. It also checks WebSocket authentication, subscription to `account`,
+heartbeat response and connection closure.
+
+#### Futures Ed25519 authentication
+
+Set `POLONIEX_ED25519_API_KEY` to the read-only API key registered with your
+Ed25519 public key. Set `POLONIEX_ED25519_KEY_FILE` to its matching PKCS#8 PEM
+private key outside the repository. These are the same variables as the
+Spot Ed25519 suite.
+
+```bash
+export POLONIEX_ED25519_API_KEY POLONIEX_ED25519_KEY_FILE
+npm run test:integration:futures:ed25519
+```
+
+The suite checks account balance, account bills and private WebSocket
+authentication, subscription, heartbeat and closure.
 
 ## Continuous integration
 
