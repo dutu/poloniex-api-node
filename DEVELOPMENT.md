@@ -46,8 +46,16 @@ the `symbols` channel, heartbeat response and connection closure.
 
 ### HMAC-authenticated API
 
-Requires a **read-only API key** with both `apiKey` and `apiSecret`
-environment variables set. Tests fail if either variable is missing.
+Set `apiKey` and `apiSecret` to your **read-only HMAC API key** and its
+matching secret. Export both variables in the same shell where you run the
+tests so the Node.js test process can read them.
+
+```bash
+export apiKey apiSecret
+npm run test:integration:authenticated
+```
+
+Tests fail if either variable is missing or blank.
 
 | Category | Methods |
 | --- | --- |
@@ -70,9 +78,13 @@ The opt-in test calls [`GET /accounts`](https://api-docs.poloniex.com/spot/api/p
 through `getAccountsInfo()` and checks that the response contains account IDs.
 Use a read-only Spot API key with the Ed25519 public key registered in Poloniex.
 Set `POLONIEX_ED25519_API_KEY` to that API key and `POLONIEX_ED25519_KEY_FILE`
-to the path of its matching PKCS#8 PEM private key outside the repository. Then run:
+to the path of its matching PKCS#8 PEM private key outside the repository.
+Export both variables in the same shell where you run the test.
 
-    npm run test:integration:ed25519
+```bash
+export POLONIEX_ED25519_API_KEY POLONIEX_ED25519_KEY_FILE
+npm run test:integration:ed25519
+```
 
 The test skips when both variables are unset and fails when only one is supplied.
 The standalone command runs with Ed25519 credentials alone. The combined
