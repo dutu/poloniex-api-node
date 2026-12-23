@@ -1,6 +1,6 @@
 {
   "name": "poloniex-api-node",
-  "version": "4.0.0-dev0",
+  "version": "4.0.0",
   "description": "Simple node.js wrapper for Poloniex REST and WebSocket API.",
   "type": "module",
   "exports": "./src/poloniex.js",
@@ -22,13 +22,17 @@
     "url": "https://github.com/dutu/poloniex-api-node"
   },
   "keywords": [
-    "api",
-    "bitcoin",
     "poloniex",
-    "btc",
-    "eth",
-    "REST",
-    "WebSocket"
+    "api",
+    "cryptocurrency",
+    "exchange",
+    "spot-trading",
+    "market-data",
+    "order-book",
+    "orderbook",
+    "rest",
+    "websocket",
+    "ed25519"
   ],
   "author": "dutu",
   "license": "MIT",
