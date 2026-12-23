@@ -20,7 +20,7 @@ poloniex-api-node
 
 See detailed [GitHub Releases](https://github.com/dutu/poloniex-api-node/releases)
 
-## Breaking changes in v4.0.0 (unreleased)
+## Breaking changes in v4.0.0
 
 Version 4 ships as ES modules (ESM) only and drops official CommonJS support.
 Existing default imports from `poloniex-api-node` continue to work.

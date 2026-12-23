@@ -2,7 +2,7 @@
 
 **poloniex-api-node** module adheres to [Semantic Versioning](http://semver.org/).
 
-## v4.0.0 (unreleased)
+## v4.0.0
 
 **Breaking change** — Requires Node.js 22.13.0 or later.
 
