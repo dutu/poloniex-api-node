@@ -11,7 +11,7 @@
     "test": "node --test \"test/unit/*.test.js\"",
     "test:integration:public": "node --test --test-timeout=60000 \"test/integration/public/*.test.js\"",
     "test:integration:authenticated": "node --test --test-timeout=60000 \"test/integration/authenticated/*.test.js\"",
-    "test:integration:ed25519": "node --test --test-timeout=60000 test/integration/ed25519/rest.test.js",
+    "test:integration:ed25519": "node --test --test-timeout=60000 \"test/integration/ed25519/*.test.js\"",
     "test:integration": "node --test --test-timeout=60000 \"test/integration/*/*.test.js\""
   },
   "files": [

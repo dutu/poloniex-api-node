@@ -13,7 +13,7 @@ const dbg_wsAuth = Debug('plx:ws:auth')
  * @class Poloniex
  * @param {String} [apiKey]
  * @param {String} [apiSecret] - HMAC-SHA256 secret
- * @param {String|Buffer|KeyObject} [ed25519PrivateKey] - PEM or private KeyObject for Ed25519 REST signing
+ * @param {String|Buffer|KeyObject} [ed25519PrivateKey] - PEM or private KeyObject for Ed25519 signing
  * @param {Number} [recvWindow] - Maximum age in milliseconds for signed REST requests
  * @param {Number} [restTimeout] - Axios timeout in milliseconds for REST requests
  * @returns this
@@ -976,30 +976,34 @@ export default class Poloniex {
   }
 
   /**
-   * Connects to private channels and authenticates with HMAC on every open, including reconnects.
+   * Connects to private channels and authenticates on every open, including reconnects.
+   * Uses HMAC if apiSecret is supplied, otherwise uses Ed25519.
    * Sends a JSON ping every 20 seconds by default.
    *
    * @param {Object} [options] - Connection options forwarded to forever-websocket.
    * @returns {ForeverWebSocket} Private WebSocket instance.
-   * @throws {Error} Synchronously if apiKey or apiSecret is missing, regardless of REST authentication.
+   * @throws {Error} Synchronously if apiKey is missing or neither signing credential is supplied.
    * @example
    * const ws = poloniex.newAuthenticatedWebSocket({ reconnect: null })
    */
   newAuthenticatedWebSocket(options = {}) {
-    if (!this.#apiKey || !this.#apiSecret) {
-      throw new Error('Private WebSocket authentication requires apiKey and apiSecret')
+    const ed25519PrivateKey = this.#apiSecret ? undefined : this.#ed25519PrivateKey
+    if (!this.#apiKey || (!this.#apiSecret && !ed25519PrivateKey)) {
+      throw new Error('Private WebSocket authentication requires apiKey and either apiSecret or ed25519PrivateKey')
     }
     const ws = this.#createWebSocket(Poloniex.#baseUrl.wsPrivate, options, dbg_wsAuth)
 
     ws.on('open', () => {
-      const headers = this.#getRequestHeaders('GET', '/ws')
+      const { key, signTimestamp, signature, signatureMethod } =
+        this.#getRequestHeaders('GET', '/ws', undefined, undefined, ed25519PrivateKey)
       ws.send({
         event: "subscribe",
         channel: ["auth"],
         params: {
-          key: headers.key,
-          signTimestamp: headers.signTimestamp,
-          signature: headers.signature
+          key,
+          signTimestamp,
+          signature,
+          ...(ed25519PrivateKey && { signatureMethod })
         }
       })
     })

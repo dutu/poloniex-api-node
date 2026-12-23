@@ -78,12 +78,13 @@ const poloniex = new Poloniex({
 })
 ```
 
-### Ed25519 REST authentication
+### Ed25519 authentication
 
 Register the Ed25519 public key with your Poloniex API key and supply the matching
 private key as `ed25519PrivateKey`. This option accepts a PKCS#8 PEM string or
 buffer, or a Node.js private `KeyObject`. The client validates the key when
-constructed and uses it to sign private REST requests. [Poloniex REST authentication](https://api-docs.poloniex.com/spot/api/#authentication)
+constructed. Supply `apiKey` and `ed25519PrivateKey` to use Ed25519 for private
+REST requests and [private WebSocket connections](#authenticated-channels).
 
 ```js
 import { readFileSync } from 'node:fs'
@@ -95,11 +96,8 @@ const poloniex = new Poloniex({
 })
 
 const balances = await poloniex.getAccountsBalances()
+const ws = poloniex.newAuthenticatedWebSocket()
 ```
-
-Use a separate client with an HMAC API key and secret for
-[private WebSocket connections](#authenticated-channels) when your REST client
-uses a different API key for Ed25519 authentication.
 
 ## REST API
 
@@ -296,9 +294,10 @@ await ws.connect()
 
 ### Authenticated channels
 
-`newAuthenticatedWebSocket()` requires both `apiKey` and `apiSecret` for HMAC
-authentication, regardless of the REST signing method. If either credential is
-missing, the method throws synchronously before creating the socket, even with
+`newAuthenticatedWebSocket()` requires `apiKey` and either `apiSecret` for HMAC
+or `ed25519PrivateKey` for Ed25519. If both signing credentials are supplied,
+WebSocket authentication uses HMAC and REST uses Ed25519. Incomplete credentials
+cause the method to throw synchronously before creating the socket, even with
 `automaticOpen: false`.
 
 The wrapper sends a freshly signed authentication request on every open, including

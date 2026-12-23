@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { generateKeyPairSync } from 'node:crypto'
+import { generateKeyPairSync, verify } from 'node:crypto'
 import { EventEmitter, once } from 'node:events'
 import https from 'node:https'
 import { beforeEach, describe, it } from 'node:test'
@@ -84,26 +84,30 @@ describe('WebSocket initialization', function () {
   })
 
   const ed25519PrivateKey = generateKeyPairSync('ed25519').privateKey
-  for (const [label, credentials, hasHmacCredentials] of [
+  for (const [label, credentials, canAuthenticate] of [
     ['no credentials', {}, false],
     ['only an API key', { apiKey: hmacCredentials.apiKey }, false],
     ['only an API secret', { apiSecret: hmacCredentials.apiSecret }, false],
-    ['only Ed25519 credentials', { apiKey: 'ed25519-api-key', ed25519PrivateKey }, false],
+    ['only a private key', { ed25519PrivateKey }, false],
+    ['Ed25519 credentials', { apiKey: 'ed25519-api-key', ed25519PrivateKey }, true],
     ['HMAC credentials', hmacCredentials, true],
     ['HMAC and Ed25519 credentials', { ...hmacCredentials, ed25519PrivateKey }, true]
   ]) {
     it(`checks private and public WebSocket availability with ${label}`, function (t) {
       const connect = t.mock.method(ForeverWebSocket.prototype, 'connect', () => {})
       const polo = new Poloniex(credentials)
-      if (hasHmacCredentials) {
+      if (canAuthenticate) {
         assert.equal(polo.newAuthenticatedWebSocket().url, 'wss://ws.poloniex.com/ws/private')
       } else {
-        const error = { name: 'Error', message: 'Private WebSocket authentication requires apiKey and apiSecret' }
+        const error = {
+          name: 'Error',
+          message: 'Private WebSocket authentication requires apiKey and either apiSecret or ed25519PrivateKey'
+        }
         assert.throws(() => polo.newAuthenticatedWebSocket(), error)
         assert.throws(() => polo.newAuthenticatedWebSocket({ automaticOpen: false }), error)
       }
 
-      const privateConnectCount = hasHmacCredentials ? 1 : 0
+      const privateConnectCount = canAuthenticate ? 1 : 0
       assert.equal(connect.mock.callCount(), privateConnectCount)
       assert.equal(polo.newPublicWebSocket().url, 'wss://ws.poloniex.com/ws/public')
       assert.equal(connect.mock.callCount(), privateConnectCount + 1)
@@ -206,6 +210,43 @@ describe('WebSocket initialization', function () {
     ws.close()
     t.mock.timers.tick(60000)
     assert.equal(createWebSocket.mock.callCount(), 2)
+  })
+
+  it('sends a fresh Ed25519 signature on open and reconnect', async function (t) {
+    t.mock.timers.enable({ apis: ['Date', 'setInterval', 'setTimeout'], now: initialAuth.signTimestamp })
+    const { privateKey, publicKey } = generateKeyPairSync('ed25519')
+    const apiKey = 'ed25519-api-key'
+    const ws = new Poloniex({ apiKey, ed25519PrivateKey: privateKey, recvWindow: 1500 })
+      .newAuthenticatedWebSocket({
+        automaticOpen: false, reconnect: { initialDelay: 100, randomizeDelay: false }
+      })
+    const first = createSocket(t)
+    const second = createSocket(t)
+    const createWebSocket = t.mock.fn(() => second)
+    createWebSocket.mock.mockImplementationOnce(() => first)
+    ws.updateOptions({ createWebSocket })
+    await ws.connect()
+    first.open()
+    first.close()
+    t.mock.timers.tick(100)
+    await scheduler.yield()
+    second.open()
+    ws.close()
+
+    for (const [socket, timestamp] of [[first, initialAuth.signTimestamp], [second, reconnectAuth.signTimestamp]]) {
+      assert.equal(socket.send.mock.callCount(), 1)
+      const message = JSON.parse(socket.send.mock.calls[0].arguments[0])
+      const { signature } = message.params
+      assert.deepEqual(message, {
+        event: 'subscribe',
+        channel: ['auth'],
+        params: { key: apiKey, signTimestamp: timestamp, signature, signatureMethod: 'Ed25519' }
+      })
+      const payload = Buffer.from(`GET\n/ws\nsignTimestamp=${timestamp}`)
+      const decodedSignature = Buffer.from(signature, 'base64')
+      assert.equal(signature, decodedSignature.toString('base64'))
+      assert.ok(verify(null, payload, publicKey, decodedSignature))
+    }
   })
 
   it('disables the default heartbeat with ping: null', async function (t) {

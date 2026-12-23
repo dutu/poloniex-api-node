@@ -2,6 +2,10 @@
 
 **poloniex-api-node** module adheres to [Semantic Versioning](http://semver.org/).
 
+## Unreleased
+
+**Spot WebSocket** — Added [Ed25519 authentication](README.md#ed25519-authentication) for private connections through `ed25519PrivateKey`. WebSocket connections use HMAC when `apiSecret` is supplied.
+
 ## v4.0.0
 
 **Breaking change** — Requires Node.js 22.13.0 or later.
@@ -30,7 +34,7 @@
 
 **Spot REST** — Added optional [constructor settings](README.md#constructor) for the maximum age of signed requests (`recvWindow`) and the HTTP transport timeout for all REST requests (`restTimeout`).
 
-**Spot REST** — Added [Ed25519 signing](README.md#ed25519-rest-authentication) for private REST requests through the `ed25519PrivateKey` constructor option. HMAC-SHA256 is the default.
+**Spot REST** — Added [Ed25519 signing](README.md#ed25519-authentication) for private REST requests through the `ed25519PrivateKey` constructor option. HMAC-SHA256 is the default.
 
 **Breaking change** — `newAuthenticatedWebSocket()` throws synchronously before creating the socket if `apiKey` or `apiSecret` is missing, regardless of the REST signing method.
 
