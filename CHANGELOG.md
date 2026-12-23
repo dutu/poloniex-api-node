@@ -2,10 +2,6 @@
 
 **poloniex-api-node** module adheres to [Semantic Versioning](http://semver.org/).
 
-## Unreleased
-
-**Spot WebSocket** — Added [Ed25519 authentication](README.md#ed25519-authentication) for private connections through `ed25519PrivateKey`. WebSocket connections use HMAC when `apiSecret` is supplied.
-
 ## v4.0.0
 
 **Breaking change** — Requires Node.js 22.13.0 or later.
@@ -36,7 +32,9 @@
 
 **Spot REST** — Added [Ed25519 signing](README.md#ed25519-authentication) for private REST requests through the `ed25519PrivateKey` constructor option. HMAC-SHA256 is the default.
 
-**Breaking change** — `newAuthenticatedWebSocket()` throws synchronously before creating the socket if `apiKey` or `apiSecret` is missing, regardless of the REST signing method.
+**Spot WebSocket** — Added [Ed25519 authentication](README.md#ed25519-authentication) for private connections through `ed25519PrivateKey`. WebSocket connections use HMAC when `apiSecret` is supplied.
+
+**Breaking change** — `newAuthenticatedWebSocket()` requires `apiKey` and either `apiSecret` or `ed25519PrivateKey`. Incomplete credentials cause a synchronous error before socket creation.
 
 **Development** — The repository now uses npm with `package-lock.json` instead of Yarn PnP. Install dependencies with `npm ci` and run the JavaScript in `src/` directly; there is no build step.
 

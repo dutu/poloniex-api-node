@@ -1,90 +1,104 @@
-poloniex-api-node
-=======
-[![Tests](https://github.com/dutu/poloniex-api-node/actions/workflows/nodejs-ci.yml/badge.svg)](https://github.com/dutu/poloniex-api-node/actions/workflows/nodejs-ci.yml) 
+# poloniex-api-node
 
+[![Tests](https://github.com/dutu/poloniex-api-node/actions/workflows/nodejs-ci.yml/badge.svg)](https://github.com/dutu/poloniex-api-node/actions/workflows/nodejs-ci.yml)
 
-**poloniex-api-node** is a simple node.js wrapper for Poloniex REST and WebSocket API.
+**poloniex-api-node** is a simple Node.js wrapper for the Poloniex Spot REST and WebSocket APIs. It supports public and authenticated requests with HMAC-SHA256 or Ed25519 authentication.
 
-### Contents
+## Contents
+
+* [Installation](#installation)
+* [Quick start](#quick-start)
+* [Configuration](#configuration)
+* [REST API](#rest-api)
+* [WebSocket API](#websocket-api)
+* [REST API methods](#rest-api-methods)
+* [Migrating from v3](#migrating-from-v3)
 * [Changelog](#changelog)
-* [Install](#install)
-* [Development](https://github.com/dutu/poloniex-api-node/blob/master/DEVELOPMENT.md)
-* [Usage](#usage)
-	* [Constructor](#constructor)
-	* [REST API](#rest-api)
-	* [WebSocket API](#websocket-api)
+* [Development](#development)
 * [Contributors](#contributors)
 * [License](#license)
 
-# Changelog
-
-See detailed [GitHub Releases](https://github.com/dutu/poloniex-api-node/releases)
-
-## Breaking changes in v4.0.0
-
-Version 4 ships as ES modules (ESM) only and drops official CommonJS support.
-Existing default imports from `poloniex-api-node` continue to work.
-
-Version 4 removes REST rate-limit management. See [Rate limits](#rate-limits) before migrating calls that queried request rates.
-
-## Breaking changes introduced in version 3.0.0
-
-Legacy Poloniex API is no longer supported.
-Poloniex has announced that **the legacy API is slated to be decommissioned on Jan 31st, 2023**.
-Module supporting the legacy API has been moved to [branch legacy_API](https://github.com/dutu/poloniex-api-node/tree/legacy_API), and it is not longer maintained. 
-
-# Install
+## Installation
 
 Requires Node.js 22.13.0 or later.
 
-    npm install poloniex-api-node
+```sh
+npm install poloniex-api-node
+```
 
-For v4, use `"type": "module"` in your project's `package.json` and import the default export.
+Version 4 is an ES module (ESM). Use a `.mjs` file or set `"type": "module"` in your project's `package.json`.
+
+## Quick start
+
+### Public REST requests
+
+No API credentials are required.
 
 ```js
 import Poloniex from 'poloniex-api-node'
 
 const poloniex = new Poloniex()
+const price = await poloniex.getPrices({ symbol: 'BTC_USDT' })
+
+console.log(price)
 ```
 
-# Usage
+### Authenticated REST requests
 
-## Constructor
-
-* `new Poloniex({ apiKey, apiSecret, ed25519PrivateKey, recvWindow, restTimeout })`
-
-Supply `apiKey` and `apiSecret` for the default HMAC-SHA256 authentication on
-private REST and WebSocket requests. Public endpoints require no credentials.
-
-`recvWindow` optionally sets the maximum age in milliseconds that Poloniex will
-accept for a signed REST request. The client sends it as a header on authenticated
-REST requests when supplied and omits the header otherwise. Poloniex validates
-the value.
-See [Poloniex REST authentication](https://api-docs.poloniex.com/spot/api/#authentication).
-
-`restTimeout` sets the Axios transport timeout in milliseconds for all public
-and authenticated REST requests. When omitted, Axios uses its configured default,
-normally `0` (no timeout). This option is independent of `recvWindow` and the
-WebSocket inactivity timeout. See [Axios request configuration](https://github.com/axios/axios#request-config).
-
-Examples:
+Supply your Poloniex API key and secret for HMAC-SHA256 authentication. Set the `apiKey` and `apiSecret` environment variables before running the example.
 
 ```js
+import Poloniex from 'poloniex-api-node'
+
 const poloniex = new Poloniex({
-  apiKey: 'myKey',
-  apiSecret: 'mySecret',
-  recvWindow: 1500,
-  restTimeout: 5000
+  apiKey: process.env.apiKey,
+  apiSecret: process.env.apiSecret
 })
+
+const balances = await poloniex.getAccountsBalances()
+
+console.log(balances)
 ```
+
+Use only the API permissions your application needs. A read-only API key is sufficient for this example. Never commit or log API credentials.
+
+See [WebSocket API](#websocket-api) for public and authenticated streaming connections.
+
+## Configuration
+
+### Constructor
+
+`new Poloniex({ apiKey, apiSecret, ed25519PrivateKey, recvWindow, restTimeout })`
+
+All constructor options are optional.
+
+| Option | Description | Default |
+| --- | --- | --- |
+| `apiKey` | Poloniex API key identifier | None |
+| `apiSecret` | HMAC-SHA256 signing secret | None |
+| `ed25519PrivateKey` | Ed25519 private signing key (PEM string, buffer or private `KeyObject`) | None |
+| `recvWindow` | Maximum age of a signed REST request, in milliseconds | Header omitted |
+| `restTimeout` | HTTP transport timeout for REST requests, in milliseconds | Axios default (normally no timeout) |
+
+`recvWindow` applies only to authenticated REST requests and is validated by Poloniex. `restTimeout` applies to all REST requests and controls how long Axios waits before timing out. Neither option controls WebSocket timeouts.
+
+See [Poloniex REST authentication](https://api-docs.poloniex.com/spot/api/#authentication) and [Axios request configuration](https://github.com/axios/axios#request-config).
+
+### Authentication
+
+| Access | Credentials |
+| --- | --- |
+| Public | None |
+| HMAC-SHA256 | `apiKey` and `apiSecret` |
+| Ed25519 | `apiKey` and `ed25519PrivateKey` |
+
+Both signing methods are supported for authenticated REST and WebSocket requests. Configure one signing method per instance. If both signing credentials are supplied, REST uses Ed25519 and WebSocket uses HMAC-SHA256.
 
 ### Ed25519 authentication
 
-Register the Ed25519 public key with your Poloniex API key and supply the matching
-private key as `ed25519PrivateKey`. This option accepts a PKCS#8 PEM string or
-buffer, or a Node.js private `KeyObject`. The client validates the key when
-constructed. Supply `apiKey` and `ed25519PrivateKey` to use Ed25519 for private
-REST requests and [private WebSocket connections](#authenticated-channels).
+Register an Ed25519 public key with Poloniex and supply its matching private key to the constructor. The private key is validated when the client is constructed; it is never sent to Poloniex.
+
+See [ED25519.md](https://github.com/dutu/poloniex-api-node/blob/master/ED25519.md) for key generation, registration and environment variable setup.
 
 ```js
 import { readFileSync } from 'node:fs'
@@ -95,235 +109,169 @@ const poloniex = new Poloniex({
   ed25519PrivateKey: readFileSync(process.env.POLONIEX_ED25519_KEY_FILE)
 })
 
-const balances = await poloniex.getAccountsBalances()
-const ws = poloniex.newAuthenticatedWebSocket()
+const accounts = await poloniex.getAccountsInfo()
+
+console.log(accounts)
 ```
+
+The same client can create an authenticated WebSocket with `newAuthenticatedWebSocket()`.
 
 ## REST API
 
+### Request parameters
+
+All REST methods return a Promise that resolves to the response data.
+
+Pass the request parameters in a single object using the parameter names from the [Poloniex API documentation](https://api-docs.poloniex.com/spot/). Methods that do not require parameters can be called without arguments.
+
+See the [REST API methods](#rest-api-methods) for the complete list of supported endpoints.
+
 ### Rate limits
 
-This library does not implement rate limiting, request throttling or automatic retries. Applications are responsible for managing request frequency according to the [Poloniex API rate limits](https://api-docs.poloniex.com/spot/api/#rate-limits) applicable to their account and IP address.
+The library does not implement rate limiting, request throttling or automatic retries. Applications must manage their request frequency according to the [Poloniex API rate limits](https://api-docs.poloniex.com/spot/api/#rate-limits) applicable to their account and IP address.
 
-**Migrating from v3** — Remove entire calls that only queried rate information. Removing just `getApiCallRateInfo` would submit the actual request, including any order, cancellation or withdrawal. In v4, a truthy value rejects the Promise locally before signing or sending the request.
-
-### Methods
-
-Pass request parameters in a single object. Methods that need no parameters can be called without arguments.
-
-[Official Poloniex API documentation](https://api-docs.poloniex.com/spot/) lists all valid **Request Parameters** for API calls.
-When a **Request Parameter** needs to be included, a property with the exact same name needs to be added to the object parameter.
-
-
-All methods return a promise.
-
-Example:
-
-```js
-import Poloniex from 'poloniex-api-node'
-let poloniex = new Poloniex({ apiKey: 'myKey', apiSecret: 'mySecret' })
-
-const tradesHistory = poloniex.getTradesHistory({ limit: 1000, symbols: 'BTC_USDT' })
-  .then((result) => console.log(result))
-  .catch((err) => console.log(err))
-```
+If upgrading from version 3, see [Migrating from v3](#migrating-from-v3) before removing any calls that query request rates.
 
 ### REST error handling
 
-Failed REST requests reject with a standard JavaScript `Error` with its usual
-`name` and `stack`. Unavailable properties are `undefined`.
-Public and authenticated REST requests reject with the redirect's HTTP status
-without following it.
+Failed requests reject with a standard JavaScript `Error`. The following properties are available when applicable; otherwise they are `undefined`.
 
 | Property | Type | Description |
 | --- | --- | --- |
-| `message` | string | HTTP status with exchange detail, or a transport error description |
-| `code` | number or string | Poloniex error code when supplied, otherwise the underlying request or network error code |
+| `message` | string | HTTP status and available exchange detail, or a transport error message |
+| `code` | number or string | Poloniex error code, or the underlying request or network error code |
 | `status` | number | HTTP response status |
-| `statusText` | string | HTTP response status text when supplied |
-| `retryAfter` | string | Raw `Retry-After` header, which can contain seconds or an HTTP date |
+| `statusText` | string | HTTP response status text |
+| `retryAfter` | string | Raw `Retry-After` header (seconds or an HTTP date) |
 | `method` | string | HTTP request method |
-| `path` | string | API endpoint path, including any path parameter used in the endpoint |
+| `path` | string | API endpoint path, including any path parameter |
 
-`code` keeps its original type. Use `status` to check the HTTP status separately.
-Failures without an HTTP response have no HTTP status or retry metadata.
-Error message filtering is best-effort. Free-form messages can still contain
-sensitive data. HTTP 401 and 403 errors omit the response body message, and
-string codes and `Retry-After` values are screened for credential echoes.
-Errors raised locally, such as a missing required path parameter, have their
-usual validation message. Successful calls return the response data, including
-individual successes and failures within a batch. See the [official Poloniex error codes](https://api-docs.poloniex.com/spot/error-code).
+The original type of `code` is preserved. Use `status` to check HTTP status independently. Transport errors without an HTTP response have no HTTP status or retry metadata. Local validation errors have their usual error message.
 
 ```js
-async function submitOrder(poloniex, order) {
-  try {
-    return await poloniex.createOrder(order)
-  } catch (error) {
-    if (error.code === 21709 || error.code === '21709') {
-      console.error('Insufficient balance')
-    } else if (error.status === 429) {
-      console.error('Rate limited', error.retryAfter ?? 'No Retry-After header')
-    } else if (error.status === undefined && error.code === 'ECONNRESET') {
-      console.error('Connection reset', error.method, error.path)
-    }
-    throw error
+try {
+  const balances = await poloniex.getAccountsBalances()
+  console.log(balances)
+} catch (error) {
+  if (error.status === 429) {
+    console.error('Rate limited', error.retryAfter)
+  } else {
+    console.error(error.message)
   }
 }
 ```
 
-Applications decide whether and when to retry and how to interpret `Retry-After`.
-After a timeout or connection failure, Poloniex may already have processed a
-state-changing request. Verify the outcome before resubmitting an order,
-cancellation, transfer, or withdrawal.
+See the [Poloniex error codes](https://api-docs.poloniex.com/spot/error-code) for exchange-specific errors.
 
-### Public API Methods
-
-#### Reference Data
-* [`getSymbols`](https://api-docs.poloniex.com/spot/api/public/reference-data#symbol-information) - get symbols and their trade info
-* [`getCurrencies`](https://api-docs.poloniex.com/spot/api/public/reference-data#currency-information) - get supported currencies
-* [`getCurrenciesV2`](https://api-docs.poloniex.com/spot/api/public/reference-data#currencyv2-information) - get currencies with per-network metadata. Call `getCurrenciesV2()` for all currencies or `getCurrenciesV2({ currency: 'USDT' })` for one.
-* [`getTimestamp`](https://api-docs.poloniex.com/spot/api/public/reference-data#system-timestamp) - get current server time
-
-#### Market Data
- * [`getPrices`](https://api-docs.poloniex.com/spot/api/public/market-data#prices) - get the latest trade price for symbols
- * [`getMarkPrice`](https://api-docs.poloniex.com/spot/api/public/market-data#mark-price) - get the latest mark price for cross margin symbols
- * [`getMarkPriceComponents`](https://api-docs.poloniex.com/spot/api/public/market-data#mark-price-components) - get components of the mark price for a given symbol
- * [`getOrderBook`](https://api-docs.poloniex.com/spot/api/public/market-data#order-book) - get the order book for a given symbol
- * [`getCandles`](https://api-docs.poloniex.com/spot/api/public/market-data#candles) - returns OHLC for a symbol at given timeframe (interval)
- * [`getTrades`](https://api-docs.poloniex.com/spot/api/public/market-data#trades) - returns a list of recent trades
- * [`getTicker`](https://api-docs.poloniex.com/spot/api/public/market-data#ticker) - returns ticker in last 24 hours for all symbols
-
-#### Margin
- * [`getCollateralInfo`](https://api-docs.poloniex.com/spot/api/public/margin#collateral-info) - get collateral information for currencies
- * [`getBorrowRatesInfo`](https://api-docs.poloniex.com/spot/api/public/margin#borrow-rates-info) - get borrow rates information for all tiers and currencies
-
-
-### Authenticated API Methods
-#### Accounts
- * [`getAccountsInfo`](https://api-docs.poloniex.com/spot/api/private/account#account-information) - get a list of all accounts of a use
- * [`getAccountsBalances`](https://api-docs.poloniex.com/spot/api/private/account#all-account-balances) - get a list of accounts of a user with each account’s id, type and balances
- * [`getAccountsActivity`](https://api-docs.poloniex.com/spot/api/private/account#account-activity) - get a list of activities such as airdrop, rebates, staking, credit/debit adjustments, and other (historical adjustments)
- * [`accountsTransfer`](https://api-docs.poloniex.com/spot/api/private/account#accounts-transfer) - transfer amount of currency from an account to another account for a user
- * [`getAccountsTransferRecords`](https://api-docs.poloniex.com/spot/api/private/account#accounts-transfer-records) - get a list of transfer records of a user
- * [`getFeeInfo`](https://api-docs.poloniex.com/spot/api/private/account#fee-info) - get fee rate
- * [`getAccountsInterestHistory`](https://api-docs.poloniex.com/spot/api/private/account#interest-history) - get margin interest records with optional pagination and time filters
-
-#### Subaccounts
- * [`getSubaccountsInfo`](https://api-docs.poloniex.com/spot/api/private/subaccount#subaccount-information) - get a list of all the accounts within an Account Group for a user
- * [`getSubaccountsBalances`](https://api-docs.poloniex.com/spot/api/private/subaccount#subaccount-balances) - get balances information by currency and account type
- * [`subaccountsTransfer`](https://api-docs.poloniex.com/spot/api/private/subaccount#subaccount-transfer) - transfer amount of currency from an account and account type to another account and account type among the accounts in the account group
- * [`getSubaccountsTransferRecords`](https://api-docs.poloniex.com/spot/api/private/subaccount#subaccount-transfer-records) - get a list of transfer records of a user
-
-#### Wallets
- * [`getDepositAddresses`](https://api-docs.poloniex.com/spot/api/private/wallet#deposit-addresses) - get deposit addresses for a user
- * [`getWalletsActivityRecords`](https://api-docs.poloniex.com/spot/api/private/wallet#wallets-activity-records) - get deposit and withdrawal activity history
- * [`createNewCurrencyAddress`](https://api-docs.poloniex.com/spot/api/private/wallet#new-currency-address) - Create a new address for a currency
- * [`withdrawCurrency`](https://api-docs.poloniex.com/spot/api/private/wallet#withdraw-currency) - immediately places a withdrawal for a given currency
- * [`withdrawCurrencyV2`](https://api-docs.poloniex.com/spot/api/private/wallet#withdraw-currency-v2) - submit an on-chain withdrawal or transfer to a Poloniex or HTX account using the v2 request parameters
-
-#### Margin
- * [`getMarginAccountInfo`](https://api-docs.poloniex.com/spot/api/private/margin#account-margin) - get account margin information
- * [`getMarginBorrowStatus`](https://api-docs.poloniex.com/spot/api/private/margin#borrow-status) - get borrow status of currencies
- * [`getMarginMaxSize`](https://api-docs.poloniex.com/spot/api/private/margin#maximum-buysell-amount) - get maximum and available buy/sell amount for a given symbol
-
-#### Orders
- * [`createOrder`](https://api-docs.poloniex.com/spot/api/private/order#create-order) - create an order for an account
- * [`createBatchOrders`](https://api-docs.poloniex.com/spot/api/private/order#create-multiple-orders) - create multiple orders via a single request
- * [`replaceOrder`](https://api-docs.poloniex.com/spot/api/private/order#cancel-replace-order) - cancel an existing active order, new or partially filled, and place a new order
- * [`getOpenOrders`](https://api-docs.poloniex.com/spot/api/private/order#open-orders) - get a list of active orders for an account
- * [`getOrderDetails`](https://api-docs.poloniex.com/spot/api/private/order#order-details) - get an order’s status
- * [`cancelOrder`](https://api-docs.poloniex.com/spot/api/private/order#cancel-order-by-id) - cancel an active order
- * [`cancelBatchOrders`](https://api-docs.poloniex.com/spot/api/private/order#cancel-multiple-orders-by-ids) - batch cancel one or many active orders in an account by IDs
- * [`cancelAllOrders`](https://api-docs.poloniex.com/spot/api/private/order#cancel-all-orders) - cancel all orders in an account. The client signs and sends `{}` when called without filters.
- * [`setKillSwitch`](https://api-docs.poloniex.com/spot/api/private/order#kill-switch) - set a timer that cancels all regular and smartorders after the timeout has expired
- * [`getKillSwitchStatus`](https://api-docs.poloniex.com/spot/api/private/order#kill-switch-status) - get status of kill switch
-
-#### Smart Orders
- * [`createSmartOrder`](https://api-docs.poloniex.com/spot/api/private/smart-order#create-order) - create a smart order for an account
- * [`replaceSmartOrder`](https://api-docs.poloniex.com/spot/api/private/smart-order#cancel-replace-order) - cancel an existing untriggered smart order and place a new smart order
- * [`getSmartOpenOrders`](https://api-docs.poloniex.com/spot/api/private/smart-order#open-orders) - get a list of (pending) smart orders for an account
- * [`getSmartOrderDetails`](https://api-docs.poloniex.com/spot/api/private/smart-order#order-details) - get a smart order’s status
- * [`cancelSmartOrder`](https://api-docs.poloniex.com/spot/api/private/smart-order#cancel-order-by-id) - cancel a smart order
- * [`cancelBatchSmartOrders`](https://api-docs.poloniex.com/spot/api/private/smart-order#cancel-multiple-orders-by-id) - batch cancel one or many smart orders in an account by IDs
- * [`cancelAllSmartOrders`](https://api-docs.poloniex.com/spot/api/private/smart-order#cancel-all-orders) - batch cancel all smart orders in an account. The client signs and sends `{}` when called without filters.
-
-#### Order History
- * [`getOrdersHistory`](https://api-docs.poloniex.com/spot/api/private/order-history#orders-history) - get a list of historical orders in an account
- * [`getSmartOrdersHistory`](https://api-docs.poloniex.com/spot/api/private/order-history#smart-orders-history) - get a list of historical smart orders in an account
-
-#### Trades
- * [`getTradesHistory`](https://api-docs.poloniex.com/spot/api/private/trade#trade-history) - get a list of all trades for an account
- * [`getOrderTrades`](https://api-docs.poloniex.com/spot/api/private/trade#trades-by-order-id) - get a list of all trades for an order specified by its orderId
-
+- Successful batch requests return the exchange response, which may contain both individual successes and failures.
+- HTTP redirects are not followed.
+- Error details are filtered on a best-effort basis to reduce credential exposure. Never assume error messages are safe to log or share; HTTP 401 and 403 errors omit the response body message.
+- After a timeout or connection failure, a state-changing request may already have been processed. Verify the outcome before retrying an order, cancellation, transfer or withdrawal.
 
 ## WebSocket API
 
-`newPublicWebSocket(options)` and `newAuthenticatedWebSocket(options)` return a
-`ForeverWebSocket` and connect immediately by default. Both send `{"event":"ping"}`
-every 20 seconds. Supply a custom `ping` object to replace the heartbeat or
-`ping: null` to disable it.
+Create a WebSocket from a `Poloniex` instance with:
 
-Options such as `timeout` and `connectTimeout` pass through to
-[forever-websocket](https://github.com/dutu/forever-websocket#constructor).
-See its documentation for configuration details and defaults. The wrapper selects
-the Poloniex endpoint and ignores `createWebSocket`, `createConnection` and
-`followRedirects`. Use `reconnect: null` to disable automatic reconnection.
+* `newPublicWebSocket(options)` — public market data.
+* `newAuthenticatedWebSocket(options)` — private account data and trading requests.
 
-Send Poloniex commands with `ws.send()`, which serializes JavaScript objects to
-JSON.
+Each method returns a separate [ForeverWebSocket](https://github.com/dutu/forever-websocket) instance. Connections open automatically by default; set `automaticOpen: false` to attach handlers before connecting.
+
+Use `ws.send()` to send Poloniex commands. JavaScript objects are automatically serialized to JSON.
 
 ### Public channels
 
-Public WebSockets are available with any credential configuration.
-Set `automaticOpen: false` to defer connecting until you call `connect()`.
-Subscribe to [public channels](https://api-docs.poloniex.com/spot/websocket/reference-data) on each `open`.
+No credentials are required. Subscribe on every `open` event so subscriptions are restored after reconnecting.
 
 ```js
 import Poloniex from 'poloniex-api-node'
 
-const ws = new Poloniex().newPublicWebSocket({
-  automaticOpen: false,
-  ping: { interval: 15000, data: { event: 'ping' } }
-})
-ws.on('error', () => console.error('Public WebSocket error'))
+const poloniex = new Poloniex()
+const ws = poloniex.newPublicWebSocket({ automaticOpen: false })
+
+ws.on('error', () => console.error('WebSocket error'))
+
 ws.on('open', () => {
   ws.send({ event: 'subscribe', channel: ['symbols'], symbols: ['BTC_USDT'] })
 })
+
+ws.on('message', (data) => {
+  const message = JSON.parse(data)
+  console.log(message)
+})
+
+process.once('SIGINT', () => ws.close())
+
 await ws.connect()
 ```
 
+See the [public WebSocket channels](https://api-docs.poloniex.com/spot/websocket/reference-data) and [market data channels](https://api-docs.poloniex.com/spot/websocket/market-data).
+
 ### Authenticated channels
 
-`newAuthenticatedWebSocket()` requires `apiKey` and either `apiSecret` for HMAC
-or `ed25519PrivateKey` for Ed25519. If both signing credentials are supplied,
-WebSocket authentication uses HMAC and REST uses Ed25519. Incomplete credentials
-cause the method to throw synchronously before creating the socket, even with
-`automaticOpen: false`.
+The client must have `apiKey` and either `apiSecret` or `ed25519PrivateKey`. Missing credentials cause `newAuthenticatedWebSocket()` to throw synchronously, before creating the socket.
 
-The wrapper sends a freshly signed authentication request on every open, including
-after reconnection. Wait for successful authentication before subscribing to
-[private channels](https://api-docs.poloniex.com/spot/websocket/authentication).
+Authentication is sent automatically on every connection, including after reconnecting. Wait for a successful `auth` response before subscribing or sending trading requests.
+
+The following example uses HMAC-SHA256. An [Ed25519-configured client](#ed25519-authentication) uses the same WebSocket method and event handling.
 
 ```js
 import Poloniex from 'poloniex-api-node'
 
-const { apiKey, apiSecret } = process.env
-const ws = new Poloniex({ apiKey, apiSecret }).newAuthenticatedWebSocket()
-ws.on('error', () => console.error('Private WebSocket error'))
-ws.on('message', data => {
+const poloniex = new Poloniex({
+  apiKey: process.env.apiKey,
+  apiSecret: process.env.apiSecret
+})
+
+const ws = poloniex.newAuthenticatedWebSocket({ automaticOpen: false })
+
+ws.on('error', () => console.error('WebSocket error'))
+
+ws.on('message', (data) => {
   const message = JSON.parse(data)
-  if (message.channel === 'auth' && message.data?.success === true) {
-    ws.send({ event: 'subscribe', channel: ['balances'] })
+
+  if (message.channel === 'auth') {
+    if (message.data?.success === true) {
+      ws.send({ event: 'subscribe', channel: ['balances'] })
+    } else {
+      console.error('Authentication failed')
+      ws.close()
+    }
+
+    return
+  }
+
+  if (message.channel === 'balances' && message.data) {
+    console.log(message.data)
   }
 })
+
+process.once('SIGINT', () => ws.close())
+
+await ws.connect()
 ```
+
+The examples print received data locally. Avoid logging sensitive account data in production. See [Poloniex WebSocket authentication](https://api-docs.poloniex.com/spot/websocket/authentication).
+
+### Connection options and lifecycle
+
+Both factory methods accept optional configuration for `forever-websocket`.
+
+| Option | Description | Default |
+| --- | --- | --- |
+| `automaticOpen` | Open the connection immediately | `true` |
+| `reconnect` | Reconnection configuration; `null` disables reconnecting | Enabled |
+| `ping` | Heartbeat configuration; `null` disables heartbeats | Poloniex JSON ping every 20 seconds |
+| `connectTimeout` | Timeout for establishing a connection, in ms | No timeout |
+| `timeout` | Inactivity timeout, in ms | No timeout |
+
+Use `await ws.connect()` to initiate a connection when automatic opening is disabled. Call `ws.close()` when the connection is no longer needed; it closes without attempting to reconnect.
+
+The wrapper selects the Poloniex endpoint and ignores `createWebSocket`, `createConnection` and `followRedirects`. See the [forever-websocket documentation](https://github.com/dutu/forever-websocket#constructor) for the full list of options and lifecycle events.
 
 ### Subscription management
 
-Use the following commands on an open connection. Your application must restore
-its subscriptions after each reconnect. For private channels, wait for a
-successful authentication response on the new connection before subscribing.
-See [Poloniex subscription commands](https://api-docs.poloniex.com/spot/websocket/#subscriptions).
+Use these commands on an open connection. Private subscriptions require successful authentication first.
 
 ```js
 ws.send({ event: 'subscribe', channel: ['book_lv2'], symbols: ['BTC_USDT'] })
@@ -332,35 +280,152 @@ ws.send({ event: 'unsubscribe_all' })
 ws.send({ event: 'list_subscriptions' })
 ```
 
+Subscriptions must be restored by your application after reconnecting. See [Poloniex subscription commands](https://api-docs.poloniex.com/spot/websocket/#subscriptions).
+
 ### Trading requests
 
-After the private WebSocket authenticates successfully, send a request with an
-`event` (`createOrder`, `cancelOrders`, or `cancelAllOrders`) and a `params`
-object containing the corresponding REST operation's parameters. Use the optional
-string `id` to match replies to requests in your application's `message` handler.
-See [Poloniex WebSocket trading requests](https://api-docs.poloniex.com/spot/websocket/trade-request).
+After private WebSocket authentication, send a command with an `event` (`createOrder`, `cancelOrders` or `cancelAllOrders`) and a `params` object containing the operation's parameters. Use the optional string `id` to match replies to requests in the `message` handler.
+
+For example, the following sends an actual order request if the socket is authenticated and the API key has trading permission:
 
 ```js
 ws.send({
   event: 'createOrder',
-  params: { symbol: 'BTC_USDT', side: 'BUY', type: 'LIMIT', price: '40000', quantity: '0.001' },
+  params: {
+    symbol: 'BTC_USDT',
+    side: 'BUY',
+    type: 'LIMIT',
+    price: '40000',
+    quantity: '0.001'
+  },
   id: 'request-1'
 })
 ```
 
-Do not automatically replay trading requests after reconnecting. The exchange may
-have executed a request even if your application received no reply.
+Do not automatically replay trading requests after reconnecting. The exchange may already have executed a request even if no reply was received.
+
+See [Poloniex WebSocket trading requests](https://api-docs.poloniex.com/spot/websocket/trade-request).
 
 ### Order book management
 
-The wrapper delivers exchange messages unchanged through the `message` event.
-For `book_lv2`, your application must initialize or replace its local book from
-each snapshot and apply incremental updates in sequence. For each symbol, check
-that each update's `lastId` matches the previous message's `id`. After a gap or
-reconnect, discard the stale book, resubscribe, and wait for a fresh snapshot
-before applying more updates. See [Poloniex Book Level 2](https://api-docs.poloniex.com/spot/websocket/market-data#book-level-2).
+WebSocket messages are delivered unchanged. When using `book_lv2`, your application is responsible for:
 
-# Contributors
+1. Initializing or replacing its local book from an exchange snapshot.
+2. Applying updates in sequence for each symbol; each update's `lastId` must match the preceding message's `id`.
+3. Discarding a stale book after a sequence gap or reconnect, resubscribing, and waiting for a fresh snapshot.
+
+See [Poloniex Book Level 2](https://api-docs.poloniex.com/spot/websocket/market-data#book-level-2).
+
+## REST API methods
+
+Each method links to the corresponding Poloniex endpoint documentation. Calling `cancelAllOrders()` or `cancelAllSmartOrders()` without filters cancels all applicable orders.
+
+### Public API Methods
+
+#### Reference Data
+* [`getSymbols`](https://api-docs.poloniex.com/spot/api/public/reference-data#symbol-information) - symbol and trading information
+* [`getCurrencies`](https://api-docs.poloniex.com/spot/api/public/reference-data#currency-information) - supported currencies
+* [`getCurrenciesV2`](https://api-docs.poloniex.com/spot/api/public/reference-data#currencyv2-information) - currency metadata per network; optional `currency` filter
+* [`getTimestamp`](https://api-docs.poloniex.com/spot/api/public/reference-data#system-timestamp) - exchange server time
+
+#### Market Data
+* [`getPrices`](https://api-docs.poloniex.com/spot/api/public/market-data#prices) - latest trade prices
+* [`getMarkPrice`](https://api-docs.poloniex.com/spot/api/public/market-data#mark-price) - mark price for cross-margin symbols
+* [`getMarkPriceComponents`](https://api-docs.poloniex.com/spot/api/public/market-data#mark-price-components) - mark price components
+* [`getOrderBook`](https://api-docs.poloniex.com/spot/api/public/market-data#order-book) - order book for a symbol
+* [`getCandles`](https://api-docs.poloniex.com/spot/api/public/market-data#candles) - OHLC candles for a symbol and interval
+* [`getTrades`](https://api-docs.poloniex.com/spot/api/public/market-data#trades) - recent trades
+* [`getTicker`](https://api-docs.poloniex.com/spot/api/public/market-data#ticker) - 24-hour ticker data
+
+#### Margin
+* [`getCollateralInfo`](https://api-docs.poloniex.com/spot/api/public/margin#collateral-info) - currency collateral information
+* [`getBorrowRatesInfo`](https://api-docs.poloniex.com/spot/api/public/margin#borrow-rates-info) - borrow rates for currencies and tiers
+
+### Authenticated API Methods
+#### Accounts
+* [`getAccountsInfo`](https://api-docs.poloniex.com/spot/api/private/account#account-information) - account information
+* [`getAccountsBalances`](https://api-docs.poloniex.com/spot/api/private/account#all-account-balances) - account IDs, types and balances
+* [`getAccountsActivity`](https://api-docs.poloniex.com/spot/api/private/account#account-activity) - account activity history, including rebates and staking
+* [`accountsTransfer`](https://api-docs.poloniex.com/spot/api/private/account#accounts-transfer) - transfer funds between accounts
+* [`getAccountsTransferRecords`](https://api-docs.poloniex.com/spot/api/private/account#accounts-transfer-records) - account transfer history
+* [`getFeeInfo`](https://api-docs.poloniex.com/spot/api/private/account#fee-info) - account fee rates
+* [`getAccountsInterestHistory`](https://api-docs.poloniex.com/spot/api/private/account#interest-history) - margin interest history, with pagination and time filters
+
+#### Subaccounts
+* [`getSubaccountsInfo`](https://api-docs.poloniex.com/spot/api/private/subaccount#subaccount-information) - accounts within an account group
+* [`getSubaccountsBalances`](https://api-docs.poloniex.com/spot/api/private/subaccount#subaccount-balances) - subaccount balances by currency and account type
+* [`subaccountsTransfer`](https://api-docs.poloniex.com/spot/api/private/subaccount#subaccount-transfer) - transfer funds within an account group
+* [`getSubaccountsTransferRecords`](https://api-docs.poloniex.com/spot/api/private/subaccount#subaccount-transfer-records) - subaccount transfer history
+
+#### Wallets
+* [`getDepositAddresses`](https://api-docs.poloniex.com/spot/api/private/wallet#deposit-addresses) - deposit addresses
+* [`getWalletsActivityRecords`](https://api-docs.poloniex.com/spot/api/private/wallet#wallets-activity-records) - deposit and withdrawal history
+* [`createNewCurrencyAddress`](https://api-docs.poloniex.com/spot/api/private/wallet#new-currency-address) - create a currency deposit address
+* [`withdrawCurrency`](https://api-docs.poloniex.com/spot/api/private/wallet#withdraw-currency) - submit a withdrawal
+* [`withdrawCurrencyV2`](https://api-docs.poloniex.com/spot/api/private/wallet#withdraw-currency-v2) - submit an on-chain withdrawal or transfer to a Poloniex or HTX account
+
+#### Margin
+* [`getMarginAccountInfo`](https://api-docs.poloniex.com/spot/api/private/margin#account-margin) - margin account information
+* [`getMarginBorrowStatus`](https://api-docs.poloniex.com/spot/api/private/margin#borrow-status) - currency borrow status
+* [`getMarginMaxSize`](https://api-docs.poloniex.com/spot/api/private/margin#maximum-buysell-amount) - maximum available buy or sell size
+
+#### Orders
+* [`createOrder`](https://api-docs.poloniex.com/spot/api/private/order#create-order) - create an order
+* [`createBatchOrders`](https://api-docs.poloniex.com/spot/api/private/order#create-multiple-orders) - create multiple orders in one request
+* [`replaceOrder`](https://api-docs.poloniex.com/spot/api/private/order#cancel-replace-order) - cancel and replace an active order
+* [`getOpenOrders`](https://api-docs.poloniex.com/spot/api/private/order#open-orders) - active orders
+* [`getOrderDetails`](https://api-docs.poloniex.com/spot/api/private/order#order-details) - order status
+* [`cancelOrder`](https://api-docs.poloniex.com/spot/api/private/order#cancel-order-by-id) - cancel an active order
+* [`cancelBatchOrders`](https://api-docs.poloniex.com/spot/api/private/order#cancel-multiple-orders-by-ids) - cancel orders by ID
+* [`cancelAllOrders`](https://api-docs.poloniex.com/spot/api/private/order#cancel-all-orders) - cancel all orders, optionally filtered
+* [`setKillSwitch`](https://api-docs.poloniex.com/spot/api/private/order#kill-switch) - set the order-cancellation timer for regular and smart orders
+* [`getKillSwitchStatus`](https://api-docs.poloniex.com/spot/api/private/order#kill-switch-status) - kill-switch status
+
+#### Smart Orders
+* [`createSmartOrder`](https://api-docs.poloniex.com/spot/api/private/smart-order#create-order) - create a smart order
+* [`replaceSmartOrder`](https://api-docs.poloniex.com/spot/api/private/smart-order#cancel-replace-order) - cancel and replace an untriggered smart order
+* [`getSmartOpenOrders`](https://api-docs.poloniex.com/spot/api/private/smart-order#open-orders) - pending smart orders
+* [`getSmartOrderDetails`](https://api-docs.poloniex.com/spot/api/private/smart-order#order-details) - smart order status
+* [`cancelSmartOrder`](https://api-docs.poloniex.com/spot/api/private/smart-order#cancel-order-by-id) - cancel a smart order
+* [`cancelBatchSmartOrders`](https://api-docs.poloniex.com/spot/api/private/smart-order#cancel-multiple-orders-by-id) - cancel smart orders by ID
+* [`cancelAllSmartOrders`](https://api-docs.poloniex.com/spot/api/private/smart-order#cancel-all-orders) - cancel all smart orders, optionally filtered
+
+#### Order History
+* [`getOrdersHistory`](https://api-docs.poloniex.com/spot/api/private/order-history#orders-history) - historical orders
+* [`getSmartOrdersHistory`](https://api-docs.poloniex.com/spot/api/private/order-history#smart-orders-history) - historical smart orders
+
+#### Trades
+* [`getTradesHistory`](https://api-docs.poloniex.com/spot/api/private/trade#trade-history) - account trade history
+* [`getOrderTrades`](https://api-docs.poloniex.com/spot/api/private/trade#trades-by-order-id) - trades for a specific order
+
+## Migrating from v3
+
+Version 4 requires Node.js 22.13.0 or later and ships native ES modules only. Existing ESM default imports continue to work; migrate CommonJS consumers to ESM.
+
+REST rate-limit management has been removed, including `apiCallRates`, `apiCallRateLimits` and rate queries. Applications must manage their own request frequency.
+
+**Remove entire calls used only to query rate information.** Removing just the `getApiCallRateInfo` option would execute the underlying API request, potentially placing an order, cancelling orders or withdrawing funds. In v4, a truthy `getApiCallRateInfo` rejects locally before signing or dispatching the request.
+
+Other changes to consider when upgrading:
+
+- Required REST path parameters are validated before sending requests. Missing, null, empty or whitespace-only values reject locally.
+- REST error properties are standardized; see [REST error handling](#rest-error-handling).
+- Private WebSocket creation now throws immediately when authentication credentials are incomplete.
+- WebSocket options are forwarded to `forever-websocket` with the exceptions listed under [Connection options and lifecycle](#connection-options-and-lifecycle). The default heartbeat interval is now 20 seconds, rather than 30.
+
+See the [v4.0.0 release notes](https://github.com/dutu/poloniex-api-node/releases) for the full list of changes.
+
+## Changelog
+
+See [GitHub Releases](https://github.com/dutu/poloniex-api-node/releases) for release notes, including new features, bug fixes and breaking changes.
+
+The legacy Poloniex API is no longer supported. Its historical changelog is available on the [legacy_API branch](https://github.com/dutu/poloniex-api-node/blob/legacy_API/CHANGELOG.md).
+
+## Development
+
+See [DEVELOPMENT.md](https://github.com/dutu/poloniex-api-node/blob/master/DEVELOPMENT.md) for development and testing instructions.
+
+## Contributors
 
 This project exists thanks to all the people who contribute.
 
@@ -379,6 +444,6 @@ This project exists thanks to all the people who contribute.
 * [kevflynn](https://github.com/kevflynn)
 * [Alexey Marunin](https://github.com/alexeymarunin)
 
-# License
+## License
 
 [MIT](LICENSE)
