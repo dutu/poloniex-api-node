@@ -13,7 +13,7 @@
 * [WebSocket API](#websocket-api)
 * [REST API methods](#rest-api-methods)
 * [Migrating from v3](#migrating-from-v3)
-* [Changelog](#changelog)
+* [Release notes](#release-notes)
 * [Development](#development)
 * [Contributors](#contributors)
 * [License](#license)
@@ -415,7 +415,7 @@ Other changes to consider when upgrading:
 
 See the [v4.0.0 release notes](https://github.com/dutu/poloniex-api-node/releases) for the full list of changes.
 
-## Changelog
+## Release notes
 
 See [GitHub Releases](https://github.com/dutu/poloniex-api-node/releases) for release notes, including new features, bug fixes and breaking changes.
 
