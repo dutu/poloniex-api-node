@@ -1,6 +1,6 @@
 import { it } from 'node:test'
 import { PoloniexFutures } from 'poloniex-api-node'
-import { checkWebSocket, scenarioTimeout, socketOptions } from '../../../test/helpers/websocket.js'
+import { checkWebSocket, scenarioTimeout, socketOptions } from '../../../helpers/websocket.js'
 
 it('Futures public WebSocket subscribes to symbol data, receives a pong and closes',
   { timeout: scenarioTimeout }, async function (t) {

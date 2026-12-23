@@ -17,21 +17,23 @@ Integration tests require internet access and connect directly to Poloniex. **Al
 
 ### Test commands
 
-| Suite | Spot | Futures V3 |
-| --- | --- | --- |
-| Public | `npm run test:integration:public` | `npm run test:integration:futures:public` |
-| HMAC-SHA256 | `npm run test:integration:authenticated` | `npm run test:integration:futures:authenticated` |
-| Ed25519 | `npm run test:integration:ed25519` | `npm run test:integration:futures:ed25519` |
+| Suite | Spot | Futures V3 | Both products |
+| --- | --- | --- | --- |
+| Public | `npm run test:integration:spot:public` | `npm run test:integration:futures:public` | `npm run test:integration:public` |
+| HMAC-SHA256 | `npm run test:integration:spot:authenticated` | `npm run test:integration:futures:authenticated` | `npm run test:integration:authenticated` |
+| Ed25519 | `npm run test:integration:spot:ed25519` | `npm run test:integration:futures:ed25519` | `npm run test:integration:ed25519` |
 
-`npm run test:integration` runs all Spot integration tests (HMAC credentials required; Ed25519 credentials optional). Use the dedicated commands for Futures.
+`npm run test:integration:spot` runs all Spot integration tests. It requires HMAC credentials and also runs the Ed25519 suite when credentials are configured.
 
-Use `npm test` for offline testing. Running `node --test` directly can also discover Spot integration tests.
+`npm run test:integration:futures` runs all Futures V3 integration tests. It requires both HMAC and Ed25519 credentials with read access to Futures.
+
+Spot suites live in `test/integration/spot/` and Futures V3 suites in `test/integration/futures/`. Use `npm test` for offline unit testing, since running `node --test` directly also discovers both live suites.
 
 The public suites verify market data, WebSocket subscription, heartbeat and connection closure. The authenticated suites also verify private REST queries, WebSocket authentication and private subscriptions.
 
 ### Credentials
 
-Public tests require no credentials. Use the same environment variable names for both products; the API key must have read access to the product being tested. If you use separate credentials for Spot and Futures, update the variables before running the relevant suite.
+Public tests require no credentials. The combined authentication commands use one credential set with read access to both Spot and Futures. If you use separate credentials, set the same environment variables to the matching values before running each product-specific command.
 
 #### HMAC credentials
 
@@ -59,7 +61,7 @@ Follow [ED25519.md](ED25519.md) to generate and register the key. Set and export
 
 Run the desired Ed25519 command in the same shell.
 
-The Spot Ed25519 tests skip when both variables are unset and fail when credentials are incomplete. The dedicated Futures Ed25519 suite requires both variables, and fails if they are missing or blank.
+The Spot Ed25519 tests skip when both variables are unset and fail when credentials are incomplete. Both the Futures-only and combined Ed25519 commands require the two variables to be non-empty.
 
 ## Continuous integration
 

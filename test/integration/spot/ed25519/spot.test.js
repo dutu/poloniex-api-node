@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { before, describe, it } from 'node:test'
 import Debug from 'debug'
 import Poloniex from 'poloniex-api-node'
-import { checkWebSocket, scenarioTimeout, socketOptions } from '../../helpers/websocket.js'
+import { checkWebSocket, scenarioTimeout, socketOptions } from '../../../helpers/websocket.js'
 
 const { POLONIEX_ED25519_API_KEY: apiKey, POLONIEX_ED25519_KEY_FILE: keyFile } = process.env
 

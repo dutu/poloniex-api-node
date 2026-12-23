@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { it } from 'node:test'
 import Debug from 'debug'
 import { PoloniexFutures } from 'poloniex-api-node'
-import { checkWebSocket, scenarioTimeout, socketOptions } from '../../../test/helpers/websocket.js'
+import { checkWebSocket, scenarioTimeout, socketOptions } from '../../../helpers/websocket.js'
 
 const { apiKey, apiSecret } = process.env
 if (!apiKey?.trim() || !apiSecret?.trim()) {

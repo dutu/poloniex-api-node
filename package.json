@@ -9,13 +9,17 @@
   },
   "scripts": {
     "test": "node --test \"test/unit/*.test.js\"",
-    "test:integration:public": "node --test --test-timeout=60000 \"test/integration/public/*.test.js\"",
-    "test:integration:authenticated": "node --test --test-timeout=60000 \"test/integration/authenticated/*.test.js\"",
-    "test:integration:ed25519": "node --test --test-timeout=60000 \"test/integration/ed25519/*.test.js\"",
-    "test:integration:futures:public": "node --test --test-timeout=60000 \"integration/futures/public/*.js\"",
-    "test:integration:futures:authenticated": "node --test --test-timeout=60000 integration/futures/authenticated/futures.js",
-    "test:integration:futures:ed25519": "node --test --test-timeout=60000 integration/futures/authenticated/ed25519.js",
-    "test:integration": "node --test --test-timeout=60000 \"test/integration/*/*.test.js\""
+    "test:integration:public": "node --test --test-timeout=60000 \"test/integration/spot/public/*.test.js\" \"test/integration/futures/public/*.test.js\"",
+    "test:integration:authenticated": "node --test --test-timeout=60000 \"test/integration/spot/authenticated/*.test.js\" test/integration/futures/authenticated/futures.test.js",
+    "test:integration:ed25519": "node --test --test-timeout=60000 \"test/integration/spot/ed25519/*.test.js\" test/integration/futures/authenticated/ed25519.test.js",
+    "test:integration:spot": "node --test --test-timeout=60000 \"test/integration/spot/*/*.test.js\"",
+    "test:integration:spot:public": "node --test --test-timeout=60000 \"test/integration/spot/public/*.test.js\"",
+    "test:integration:spot:authenticated": "node --test --test-timeout=60000 \"test/integration/spot/authenticated/*.test.js\"",
+    "test:integration:spot:ed25519": "node --test --test-timeout=60000 \"test/integration/spot/ed25519/*.test.js\"",
+    "test:integration:futures": "node --test --test-timeout=60000 \"test/integration/futures/*/*.test.js\"",
+    "test:integration:futures:public": "node --test --test-timeout=60000 \"test/integration/futures/public/*.test.js\"",
+    "test:integration:futures:authenticated": "node --test --test-timeout=60000 test/integration/futures/authenticated/futures.test.js",
+    "test:integration:futures:ed25519": "node --test --test-timeout=60000 test/integration/futures/authenticated/ed25519.test.js"
   },
   "files": [
     "src/"

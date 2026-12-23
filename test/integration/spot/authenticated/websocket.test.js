@@ -1,6 +1,6 @@
 import { it } from 'node:test'
 import { polo } from './client.js'
-import { checkWebSocket, scenarioTimeout, socketOptions } from '../../helpers/websocket.js'
+import { checkWebSocket, scenarioTimeout, socketOptions } from '../../../helpers/websocket.js'
 
 it('Authenticated WebSocket authenticates, subscribes to balances, receives a pong and closes',
   { timeout: scenarioTimeout }, async function (t) {
