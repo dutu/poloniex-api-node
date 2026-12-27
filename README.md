@@ -254,7 +254,7 @@ For Futures, use `PoloniexFutures` and replace `balances` with `account` in the 
 
 ### Connection options and lifecycle
 
-Both factories accept options from `forever-websocket`.
+Both factories accept options from `forever-websocket` 2. Invalid timer and reconnection options throw a `RangeError`.
 
 | Option | Description | Default |
 | --- | --- | --- |
@@ -266,7 +266,9 @@ Both factories accept options from `forever-websocket`.
 
 Use `await ws.connect()` to initiate a connection when automatic opening is disabled. Call `ws.close()` when the connection is no longer needed; it closes without attempting to reconnect.
 
-The wrapper selects the Poloniex endpoint and ignores `createWebSocket`, `createConnection` and `followRedirects`. See the [forever-websocket documentation](https://github.com/dutu/forever-websocket#constructor) for all options and lifecycle events.
+Register an `error` listener to observe socket errors. Automatic recovery from recoverable errors works even without a listener. The underlying library governs retry timing and lifecycle events. See the [forever-websocket connection lifecycle](https://github.com/dutu/forever-websocket/blob/v2.0.0/ADVANCED_USAGE.md#connection-lifecycle).
+
+The wrapper selects the Poloniex endpoint and ignores `createWebSocket`, `createConnection` and `followRedirects`. See the [forever-websocket constructor options](https://github.com/dutu/forever-websocket/tree/v2.0.0#constructor) for the full list of options.
 
 ### Subscription management
 

@@ -91,7 +91,6 @@ export function createPoloniexWebSocket(url, options, debug) {
   const ws = new ForeverWebSocket(url, connectionOptions)
 
   if (debug.enabled) {
-    // An 'error' listener would suppress unhandled socket errors in debug mode.
     for (const event of ['open', 'close', 'connectTimeout', 'timeout', 'reconnected']) {
       ws.on(event, () => debug(event))
     }

@@ -259,7 +259,7 @@ describe('WebSocket initialization', function () {
     ws.close()
   })
 
-  it('logs only lifecycle events without replacing send or handling errors', async function (t) {
+  it('logs only lifecycle events without replacing send or adding an error listener', async function (t) {
     const namespaces = Debug.disable()
     t.after(() => Debug.enable(namespaces))
     const polo = new Poloniex({ apiKey: 'test-key', apiSecret: 'test-secret' })
@@ -272,7 +272,13 @@ describe('WebSocket initialization', function () {
       await ws.connect()
       ws.send({ event: 'subscribe', channel: ['orders'] })
       socket.message({ channel: 'balances', data: 'sensitive' })
-      assert.throws(() => socket.emit('error', new Error('sensitive')), /sensitive/)
+      assert.equal(ws.listenerCount('error'), 0)
+      const onError = t.mock.fn()
+      ws.once('error', onError)
+      const error = new Error('sensitive')
+      socket.emit('error', error)
+      assert.equal(onError.mock.callCount(), 1)
+      assert.equal(onError.mock.calls[0].arguments[0], error)
       socket.readyState = 3
       socket.emit('close', 1000, Buffer.from('sensitive'))
     }

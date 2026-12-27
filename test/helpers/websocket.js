@@ -25,7 +25,8 @@ export async function checkWebSocket(ws, signal, { channel, symbol, authenticate
   }
 
   function onClose(code) {
-    closed.resolve(code)
+    // Capture the state before forever-websocket releases the closed transport.
+    closed.resolve({ code, readyState: ws.readyState })
     if (!closing) fail(`closed unexpectedly (${code})`)
   }
 
@@ -84,13 +85,13 @@ export async function checkWebSocket(ws, signal, { channel, symbol, authenticate
     })
     await wait('heartbeat pong', () => receive(data => data?.event === 'pong'), pingInterval + 5000)
 
-    const code = await wait('close handshake', () => {
+    const { code, readyState } = await wait('close handshake', () => {
       closing = true
       ws.close(1000)
       return closed.promise
     }, closeTimeout)
     assert.ok(code === 1000 || code === 1005, `Unexpected WebSocket close code ${code}`)
-    assert.equal(ws.readyState, 3, 'WebSocket did not close')
+    assert.equal(readyState, 3, 'WebSocket did not close')
   } finally {
     signal.removeEventListener('abort', onAbort)
     ws.off('open', opened.resolve)
