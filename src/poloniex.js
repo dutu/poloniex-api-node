@@ -89,10 +89,10 @@ export default class Poloniex {
     const params = isGet ? input : {}
     const hasBodyParameters = !isGet && Object.keys(input).length > 0
     const requiresBody = method === 'DELETE' && (path === '/orders' || path === '/smartorders')
-    const emptyBody = requiresBody && !hasBodyParameters ? '{}' : undefined
-    const body = hasBodyParameters ? input : emptyBody
+    const emptyBody = requiresBody ? '{}' : undefined
+    const body = hasBodyParameters ? JSON.stringify(input) : emptyBody
     const paramsSerializer = isGet ? { serialize: () => Poloniex.#serializeQuery(input) } : undefined
-    const headers = this.#getRequestHeaders(method, path, input, emptyBody, this.#ed25519PrivateKey)
+    const headers = this.#getRequestHeaders(method, path, params, body, this.#ed25519PrivateKey)
     return this.#sendRequest(method, path, params, body, headers, paramsSerializer)
   }
 
@@ -103,6 +103,8 @@ export default class Poloniex {
     const response = await sendRequest({
       method, url, headers, params, data,
       ...(paramsSerializer && { paramsSerializer }),
+      // Preserve the signed body, including its absence, through Axios.
+      ...(method !== 'GET' && { transformRequest: [data => data] }),
       ...(this.#restTimeout !== undefined && { timeout: this.#restTimeout })
     }, path, credentials)
     try {
@@ -113,17 +115,17 @@ export default class Poloniex {
   }
 
   /* Generate signed request headers. */
-  #getRequestHeaders(method, path, input = {}, serializedBody, ed25519PrivateKey) {
+  #getRequestHeaders(method, path, params = {}, serializedBody, ed25519PrivateKey) {
     const timestamp = Date.now()
     let requestString = `signTimestamp=${timestamp}`
     if (method === 'GET') {
       const values = [requestString]
-      for (const [key, value] of Object.entries(input)) {
+      for (const [key, value] of Object.entries(params)) {
         values.push(`${key}=${encodeURIComponent(value)}`)
       }
       requestString = values.sort().join('&')
-    } else if (serializedBody !== undefined || Object.keys(input).length > 0) {
-      requestString = `requestBody=${serializedBody ?? JSON.stringify(input)}&${requestString}`
+    } else if (serializedBody !== undefined) {
+      requestString = `requestBody=${serializedBody}&${requestString}`
     }
 
     const payload = `${method}\n${path}\n${requestString}`

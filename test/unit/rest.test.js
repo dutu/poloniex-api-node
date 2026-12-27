@@ -12,6 +12,7 @@ const order = { symbol, side: 'SELL', type: 'LIMIT', price: '60000', quantity: '
 const timestamp = 1700000000000
 const originalAdapter = axios.defaults.adapter
 const originalTimeout = axios.defaults.timeout
+const originalTransformRequest = axios.defaults.transformRequest
 let polo
 let adapter
 
@@ -25,6 +26,7 @@ beforeEach(function (t) {
 afterEach(function () {
   axios.defaults.adapter = originalAdapter
   axios.defaults.timeout = originalTimeout
+  axios.defaults.transformRequest = originalTransformRequest
 })
 
 function request(method, path) {
@@ -177,6 +179,7 @@ describe('Authenticated REST', function () {
   }
 
   it('keeps cancellation parameters out of the body for a single order', async function () {
+    axios.defaults.transformRequest = [() => '{}']
     await polo.cancelOrder({ id: '42', symbol, getApiCallRateInfo: false })
     const config = request('DELETE', '/orders/42')
     assert.equal(config.data, undefined)
@@ -278,6 +281,18 @@ describe('Authenticated REST', function () {
     })
   }
 
+  it('serializes a signed order once and sends the JSON without Axios transforms', async function (t) {
+    axios.defaults.transformRequest = [data => JSON.stringify(data, null, 2)]
+    const body = { ...order, clientOrderId: 'café-1' }
+    const toJSON = t.mock.fn(() => body)
+    await polo.createOrder({ ...order, toJSON })
+
+    const { data, headers } = request('POST', '/orders')
+    assert.equal(toJSON.mock.callCount(), 1)
+    assert.equal(data, JSON.stringify(body))
+    checkHeaders(headers, `POST\n/orders\nrequestBody=${data}&signTimestamp=${timestamp}`)
+  })
+
   it('signs and sends only the orders array without changing the supplied options', async function () {
     const client = new Poloniex({ apiKey: 'test-key', apiSecret: 'test-secret', recvWindow: 1500, restTimeout: 5000 })
     const orders = Object.freeze([
@@ -297,6 +312,7 @@ describe('Authenticated REST', function () {
   })
 
   it('uses the same serialization for the batch body and signature', async function (t) {
+    axios.defaults.transformRequest = [data => JSON.stringify(JSON.parse(data), null, 2)]
     const toJSON = t.mock.fn(() => ({ ...order, clientOrderId: String(toJSON.mock.callCount()) }))
     await polo.createBatchOrders({ orders: [{ toJSON }] })
 
