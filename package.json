@@ -1,6 +1,6 @@
 {
   "name": "poloniex-api-node",
-  "version": "4.1.0",
+  "version": "4.2.0",
   "description": "Simple node.js wrapper for Poloniex REST and WebSocket API.",
   "type": "module",
   "exports": "./src/poloniex.js",
